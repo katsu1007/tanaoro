@@ -1,27 +1,41 @@
 import Foundation
 
+struct Product: Codable {
+    let code: String
+    let label: String
+}
 struct Record: Codable, Equatable {
     var rev = 0
-    var qty: [Int?] = [nil, nil, nil]
+    var qty: [Int?] = []
     var done = false
-    var isValid: Bool {
-        rev >= 0 && rev < 100000 && qty.count == 3 && qty.allSatisfy { n in n.map { (0...9999).contains($0) } ?? true }
+    func isValid(count: Int) -> Bool {
+        rev >= 0 && rev < 100000 && qty.count == count && qty.allSatisfy { n in n.map { (0...9999).contains($0) } ?? true }
     }
 }
 struct Session: Codable {
+    static let limit = 20
     var codes: [String]
-    var people = [Record(), Record()]
-    static func fresh() -> Session {
-        func code() -> String { String(format: "%08d", Int.random(in: 0..<100_000_000)) }
-        let a = code()
-        var b = code()
-        while b == a { b = code() }
-        return Session(codes: [a,b])
+    var people: [Record]
+    var joined: [Bool]
+    var products: [Product]
+    func newCode() -> String {
+        var code: String
+        repeat { code = String(format: "%08d", Int.random(in: 0..<100_000_000)) } while codes.contains(code)
+        return code
+    }
+    static func fresh(products: [Product]) -> Session {
+        var session = Session(codes: [], people: [], joined: [], products: products)
+        session.codes.append(session.newCode())
+        session.people.append(Record(qty: Array(repeating:nil,count:products.count)))
+        session.joined.append(false)
+        return session
     }
 }
 struct Snapshot: Codable {
     let who: Int
     let people: [Record]
+    let joined: [Bool]
+    let products: [Product]
     let totals: [Int]
 }
 struct HTTPReply {
@@ -65,28 +79,43 @@ struct HTTPMessage {
 final class HostStore {
     private(set) var session: Session
     private let file: URL
-    init(file: URL) throws {
+    init(file: URL, products: [Product] = []) throws {
         self.file = file
         if FileManager.default.fileExists(atPath: file.path) {
             session = try JSONDecoder().decode(Session.self, from: Data(contentsOf: file))
-            guard session.people.count == 2, session.people.allSatisfy({$0.isValid}),
-                  session.codes.count == 2, session.codes[0] != session.codes[1],
+            let n = session.codes.count
+            guard (1...Session.limit).contains(n), session.people.count == n, session.joined.count == n,
+                  Set(session.codes).count == n, session.people.allSatisfy({$0.isValid(count:session.products.count)}),
                   session.codes.allSatisfy({$0.count == 8 && $0.utf8.allSatisfy{(48...57).contains($0)}}) else { throw BadRequest.invalid }
         } else {
-            session = Session.fresh()
-            try JSONEncoder().encode(session).write(to: file, options: .atomic)
+            session = Session.fresh(products: products)
+            try save(session)
         }
+    }
+    private func save(_ next: Session) throws {
+        try JSONEncoder().encode(next).write(to:file,options:.atomic)
+        session = next
+    }
+    func addParticipant() throws -> [String] {
+        guard session.codes.count < Session.limit else { throw BadRequest.limit }
+        var next = session
+        next.codes.append(next.newCode())
+        next.people.append(Record(qty:Array(repeating:nil,count:next.products.count)))
+        next.joined.append(false)
+        try save(next)
+        return session.codes
     }
     func reviewCSV() -> String? {
         let people = session.people
-        guard people.allSatisfy({$0.done}), (0..<3).allSatisfy({i in people.contains(where:{$0.qty[i] != nil})}) else {return nil}
-        var lines=["\u{FEFF}試験バーコード,担当A,担当B,合計"]
-        for i in 0..<3 {
-            let a=people[0].qty[i],b=people[1].qty[i]
-            let aText=a.map{String($0)} ?? ""
-            let bText=b.map{String($0)} ?? ""
-            let code=String(format:"TANAORO-DEMO-%03d",i+1)
-            lines.append("\(code),\(aText),\(bText),\((a ?? 0)+(b ?? 0))")
+        guard !session.products.isEmpty, people.allSatisfy({$0.done}),
+              session.products.indices.allSatisfy({i in people.contains(where:{$0.qty[i] != nil})}) else {return nil}
+        let roster=people.indices.map{"担当"+String(UnicodeScalar(65+$0)!)}.joined(separator:",")
+        var lines=["\u{FEFF}品目コード,"+roster+",合計"]
+        for i in session.products.indices {
+            let values=people.map{$0.qty[i]}
+            let counts=values.map{$0.map{String($0)} ?? ""}
+            let code="\""+session.products[i].code.replacingOccurrences(of:"\"",with:"\"\"")+"\""
+            lines.append(([code]+counts+[String(values.reduce(0){$0+($1 ?? 0)})]).joined(separator:","))
         }
         return lines.joined(separator:"\r\n")+"\r\n"
     }
@@ -101,19 +130,24 @@ final class HostStore {
         var status = 200
         if msg.method == "PUT" {
             guard msg.headers["content-type"] == "application/json",
-                  let next = try? JSONDecoder().decode(Record.self, from: msg.body), next.isValid, next.rev > 0 else { return HTTPReply(status:400) }
+                  let next = try? JSONDecoder().decode(Record.self, from: msg.body), !session.products.isEmpty, next.isValid(count:session.products.count), next.rev > 0 else { return HTTPReply(status:400) }
             let old = session.people[who]
             if next.rev == old.rev+1 {
                 var nextSession = session
                 nextSession.people[who] = next
                 do {
-                    try JSONEncoder().encode(nextSession).write(to: file, options:.atomic)
-                    session = nextSession
+                    nextSession.joined[who] = true
+                    try save(nextSession)
                 } catch { return HTTPReply(status:500) }
             } else if next != old { status = 409 }
         } else if msg.method != "GET" { return HTTPReply(status:405) }
-        let totals = (0..<3).map { i in session.people.reduce(0) {$0+($1.qty[i] ?? 0)} }
-        let data = try? JSONEncoder().encode(Snapshot(who:who,people:session.people,totals:totals))
+        if status == 200 && !session.joined[who] {
+            var next = session
+            next.joined[who] = true
+            do { try save(next) } catch { return HTTPReply(status:500) }
+        }
+        let totals = session.products.indices.map { i in session.people.reduce(0) {$0+($1.qty[i] ?? 0)} }
+        let data = try? JSONEncoder().encode(Snapshot(who:who,people:session.people,joined:session.joined,products:session.products,totals:totals))
         return data.map {HTTPReply(status:status,data:$0)} ?? HTTPReply(status:500)
     }
 }

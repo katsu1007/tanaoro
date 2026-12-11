@@ -3,41 +3,49 @@
 <style>
 [hidden]{display:none!important}body{margin:auto;padding:20px;max-width:520px;background:#f1f6f7;color:#132e35;font:17px system-ui,sans-serif}h1{font-size:25px}section{background:white;padding:18px;margin:12px 0;border-radius:14px}label{display:block}input,button{font:inherit;border-radius:9px;padding:11px;margin:8px 7px 0 0}input{max-width:110px;border:1px solid #52777e}button{background:#126267;color:white;border:0}button:disabled{opacity:.5}output{font-size:27px;font-weight:bold}.small{font-size:14px}
 </style>
-<h1>みんなで棚卸し</h1><p class="small">架空データのみ｜本番データ・在庫スイートとの連携はなし</p>
+<h1>みんなで棚卸し</h1><p class="small">参加・同期の試し版｜在庫スイートとの連携なし</p>
 
 <section id="entry"><form id="join"><label for="code">親機に表示された8桁の担当コード</label><input id="code" type="text" inputmode="numeric" autocomplete="off" placeholder="8桁"><button>入る</button></form></section>
-<section><strong id="role">未接続</strong><p id="status" role="status">担当コードを入力してな</p><div>担当A：<span id="a">—</span> ／ 担当B：<span id="b">—</span></div>
+<section><strong id="role">未接続</strong><p id="status" role="status">担当コードを入力してな</p><div id="roster" style="white-space:pre-line"></div>
 <button disabled id="done">完了にする</button><button id="exportCSV" disabled hidden>確認用CSVを共有</button></section>
 <section id="scanbox" hidden><strong>試験QRを読む</strong><div><button type="button" id="nativeQR" hidden>カメラでQRを読む</button><button id="photoQR" type="button" hidden>QRを撮る</button><button id="chooseQR" type="button" hidden>写真を選ぶ</button><input hidden id="captureQR" type="file" accept="image/*" capture="environment"><input hidden id="selectPhoto" type="file" accept="image/*"></div><p class="small" id="scanStatus" role="status"></p></section>
-<div id="items"></div>
+<section id="empty" hidden>共有する品目はまだありません。</section><div id="items"></div>
 <script src="/jsqr.js"></script>
 <script>
 const $=id=>document.getElementById(id);let key='',saved='';
-const labels=['見本ボルト','見本ナット','見本ワッシャー'];
-const qrCodes=['TANAORO-DEMO-001','TANAORO-DEMO-002','TANAORO-DEMO-003'];
-$('items').innerHTML=labels.map((label,i)=>'<section><strong>'+label+'</strong><label for="qty'+i+'">自分が数えた数</label><input id="qty'+i+'" type="number" inputmode="numeric" min="0" max="9999"><button disabled id="save'+i+'">数量を記録</button><div> A：<span id="a'+i+'">—</span> ／ B：<span id="b'+i+'">—</span></div>合計 <output id="total'+i+'">—</output></section>').join('');
-let state, queue=[], busy=false, blocked=false;const dirty=[false,false,false];
-
+let products=[],dirty=[],state,queue=[],busy=false,blocked=false;
+const role=i=>'担当'+String.fromCharCode(65+i);
+const activeProducts=()=>products.length>0;
+function loadProducts(next){
+ if(products.length===next.length&&products.every((p,i)=>p.code===next[i].code&&p.label===next[i].label))return;
+ products=next;dirty=products.map(()=>false);
+ $('items').innerHTML=products.map((_,i)=>'<section><strong id="label'+i+'"></strong><label for="qty'+i+'">自分が数えた数</label><input id="qty'+i+'" type="number" inputmode="numeric" min="0" max="9999"><button disabled id="save'+i+'">数量を記録</button><div id="counts'+i+'"></div>合計 <output id="total'+i+'">—</output></section>').join('');
+ products.forEach((p,i)=>{$('label'+i).textContent=p.label;$('qty'+i).oninput=()=>{dirty[i]=true};$('save'+i).onclick=()=>submit(i)});
+}
 const say=t=>{$('status').textContent=t};
 function persist(next){try{localStorage.setItem(saved,JSON.stringify(next));queue=next;return true}catch{blocked=true;say('端末に保存できへん。入力した画面を閉じずに確認してな');return false}}
 function render(){
+ loadProducts(state?.products??[]);
  const native=!!window.webkit?.messageHandlers?.tanaHostQR;
- $('scanbox').hidden=!state || blocked;
+ $('scanbox').hidden=!state||blocked||!activeProducts();
+ $('empty').hidden=!state||activeProducts();
  $('nativeQR').hidden=!native;
  $('photoQR').hidden=native;$('chooseQR').hidden=native;
  const exporter=!!window.webkit?.messageHandlers?.tanaHostExport;
- $('exportCSV').hidden=!exporter;
- $('exportCSV').disabled=!state||blocked||queue.length>0||!state.people.every(p=>p.done)||!labels.every((_,i)=>state.people.some(p=>p.qty[i]!==null));
+ $('exportCSV').hidden=!exporter||!activeProducts();
+ $('exportCSV').disabled=!state||blocked||queue.length>0||!state.people.every(p=>p.done)||!products.every((_,i)=>state.people.some(p=>p.qty[i]!==null));
 
  const me=queue.at(-1)??state?.people[state.who];
- $('entry').hidden=!!state;$('role').textContent=state?'あなたは担当 '+['A','B'][state.who]:'未接続';
- $('done').disabled=!me||blocked;
+ $('entry').hidden=!!state;$('role').textContent=state?'あなたは'+role(state.who):'未接続';
+ $('done').disabled=!me||blocked||!activeProducts();
+ $('done').hidden=!activeProducts();
+ $('roster').textContent=state?state.people.map((p,j)=>role(j)+'：'+(p.done?'完了':state.joined[j]?'参加済み':'招待中')).join('\n'):'';
  $('done').textContent=me?.done?'完了を取り消す':'完了にする';
- for(let i=0;i<3;i++){
+ for(let i=0;i<products.length;i++){
   $('save'+i).disabled=!me||blocked;
   if(me&&!dirty[i])$('qty'+i).value=me.qty[i]??'';
   if(!state)continue;
-  for(let j=0;j<2;j++){$(['a','b'][j]).textContent=state.people[j].done?'完了':'作業中';const n=state.people[j].qty[i];$(['a','b'][j]+i).textContent=n===null?'未入力':n+' 個'}
+  $('counts'+i).textContent=state.people.map((p,j)=>role(j)+'：'+(p.qty[i]===null?'未入力':p.qty[i]+' 個')).join(' ／ ');
   $('total'+i).textContent=state.totals[i]+' 個';
  }
 }
@@ -49,7 +57,7 @@ async function tick(){
   const headers={'X-Tana-Code':key},sent=queue[0];
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),4000);
   let r;try{r=await fetch('/api',sent?{method:'PUT',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(sent),signal:controller.signal}:{headers,signal:controller.signal})}finally{clearTimeout(timer)}
-  if(r.status===401){key='';state=null;try{sessionStorage.removeItem('tana-v2-code')}catch{};say(queue.length?'コードが合わへん。未送信は端末に残してるで':'コードが合わへん。親機に今出てる8桁を入れてな');return}
+  if(r.status===401){key='';state=null;try{sessionStorage.removeItem('tana-v3-code')}catch{};say(queue.length?'コードが合わへん。未送信は端末に残してるで':'コードが合わへん。親機に今出てる8桁を入れてな');return}
   if(r.status===409){blocked=true;state=await r.json();say('同じ担当の別画面で更新があり、同期を止めた。未送信の入力は端末に残してるで');return}
   if(r.status===403){blocked=true;say('接続先の確認ができへん。PCと同じURLで開いてな');return}
   if(!r.ok){say(queue.length?waiting():'接続エラー');return}
@@ -59,7 +67,7 @@ async function tick(){
  finally{busy=false;render()}
 }
 function submit(i){
- if(blocked)return;
+ if(blocked||!activeProducts())return;
  const me=queue.at(-1)??state?.people[state.who];if(!me)return;
  const op={rev:me.rev+1,qty:[...me.qty],done:me.done};
  if(i===null){op.done=!me.done}
@@ -74,10 +82,10 @@ function submit(i){
  say(waiting());render();tick();
 }
 window.tanaHostRead=code=>{
- const i=qrCodes.indexOf(String(code??'').trim());
+ const i=products.findIndex(p=>p.code===String(code??'').trim());
  if(!state||blocked){$('scanStatus').textContent='先に担当コードで入ってな';return false}
  if(i<0){$('scanStatus').textContent='試験用QRではありません。数量は変えてへんで';return false}
- $('scanStatus').textContent=labels[i]+' を読み取ったで。数量を入れて「数量を記録」';
+ $('scanStatus').textContent=products[i].label+' を読み取ったで。数量を入れて「数量を記録」';
  const field=$('qty'+i);field.scrollIntoView({block:'center'});field.focus();
  return true;
 };
@@ -103,19 +111,18 @@ $('captureQR').onchange=$('selectPhoto').onchange=async e=>{
  }catch{$('scanStatus').textContent='写真を読み込めへんかった。撮り直してな'}
  finally{URL.revokeObjectURL(objectURL)}
 };
-labels.forEach((_,i)=>{$('qty'+i).oninput=()=>{dirty[i]=true};$('save'+i).onclick=()=>submit(i)});
 $('done').onclick=()=>submit(null);
 async function enter(code){
  if(busy||state)return;
  code=String(code??'').normalize('NFKC').replace(/[\s-]/g,'');
  if(!/^[0-9]{8}$/.test(code)){say('親機に表示された8桁の数字を入れてな');return}
- key=code;saved='tana-offline-code-v2:'+key;queue=[];blocked=false;
+ key=code;saved='tana-offline-code-v3:'+key;queue=[];blocked=false;
  try{const cache=JSON.parse(localStorage.getItem(saved));queue=Array.isArray(cache)?cache:[]}catch{}
- try{sessionStorage.setItem('tana-v2-code',key)}catch{}
+ try{sessionStorage.setItem('tana-v3-code',key)}catch{}
  say('担当を確認中…');return tick();
 }
 window.tanaJoinHost=code=>enter(code);
 $('join').onsubmit=e=>{e.preventDefault();return enter($('code').value)};
-render();try{const code=sessionStorage.getItem('tana-v2-code');if(code)enter(code)}catch{}
+render();try{const code=sessionStorage.getItem('tana-v3-code');if(code)enter(code)}catch{}
 setInterval(tick,650);addEventListener('online',tick);
 </script></html>

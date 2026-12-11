@@ -1,7 +1,7 @@
 name: Build Tanaoro Unified IPA
 on:
   push:
-    branches: [verify/tanaoro-unified]
+    branches: [verify/tanaoro-unified, verify/tanaoro-roster]
   workflow_dispatch:
 permissions:
   contents: read
@@ -36,6 +36,7 @@ jobs:
         run: |
           node phone-host/Tests/qr-client.test.cjs
           node phone-host/Tests/unified-client.test.cjs
+          node phone-host/Tests/roster-client.test.cjs
       - name: Bundle pinned local photo decoder
         run: |
           curl -fLSs --retry 3 --max-time 90 https://registry.npmjs.org/jsqr/-/jsqr-1.4.0.tgz -o /tmp/tana-jsqr.tgz

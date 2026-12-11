@@ -7,7 +7,8 @@ private let hostPort: UInt16 = 8765
 
 final class LocalHost {
     let store: HostStore
-    let codes: [String]
+    let ownerCode: String
+    let initialCodes: [String]
     let page: Data
     let decoder: Data
     private let queue = DispatchQueue(label:"tana.iphone.host")
@@ -17,8 +18,9 @@ final class LocalHost {
     var onStatus: ((Bool,String) -> Void)?
     init() throws {
         let base = try FileManager.default.url(for:.applicationSupportDirectory,in:.userDomainMask,appropriateFor:nil,create:true)
-        store = try HostStore(file:base.appendingPathComponent("synthetic-host.json"))
-        codes = store.session.codes
+        store = try HostStore(file:base.appendingPathComponent("roster-host.json"))
+        initialCodes = store.session.codes
+        ownerCode = store.session.codes[0]
         guard let asset = Bundle.main.url(forResource:"index",withExtension:"html",subdirectory:"web") else { throw BadRequest.invalid }
         page = try Data(contentsOf:asset)
         guard let decoderAsset = Bundle.main.url(forResource:"jsqr",withExtension:"js",subdirectory:"web") else { throw BadRequest.invalid }
@@ -33,6 +35,12 @@ final class LocalHost {
             self.listener?.cancel(); self.listener = nil
             for client in self.clients.values { client.cancel() }
             self.clients.removeAll()
+        }
+    }
+    func addParticipant(_ completion:@escaping([String]?)->Void) {
+        queue.async {
+            let codes = try? self.store.addParticipant()
+            DispatchQueue.main.async { completion(codes) }
         }
     }
     func exportReview(_ completion:@escaping(String?)->Void) {
@@ -149,6 +157,9 @@ final class HostView:UIViewController,WKNavigationDelegate,WKScriptMessageHandle
         return WKWebView(frame:.zero,configuration:config)
     }()
     private let info = UILabel()
+    private let add = UIButton(type:.system)
+    private let invites = UIButton(type:.system)
+    private var codes: [String] = []
     private let status = UILabel()
     private var ready = false
     private var loading = false
@@ -156,12 +167,25 @@ final class HostView:UIViewController,WKNavigationDelegate,WKScriptMessageHandle
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
-        info.font = .monospacedSystemFont(ofSize:14,weight:.medium); info.numberOfLines=0
-        status.font = .systemFont(ofSize:15,weight:.semibold)
-        let button=UIButton(type:.system)
-        button.setTitle("URLと担当Bコードをコピー",for:.normal)
-        button.addTarget(self,action:#selector(copyPeer),for:.touchUpInside)
-        let stack=UIStackView(arrangedSubviews:[status,info,button,web]);stack.axis = .vertical;stack.spacing=4
+        info.font = .monospacedSystemFont(ofSize:16,weight:.semibold)
+        info.numberOfLines=0; info.textAlignment = .center
+        info.adjustsFontForContentSizeCategory = true
+        status.font = .preferredFont(forTextStyle:.footnote);status.textAlignment = .center
+        status.textColor = .secondaryLabel;status.numberOfLines=0
+        let title=UILabel()
+        title.text="共有先";title.font = .preferredFont(forTextStyle:.headline);title.textAlignment = .center
+        var config=UIButton.Configuration.filled();config.title="＋ 参加者を追加";config.cornerStyle = .large
+        add.configuration=config;add.addTarget(self,action:#selector(addPeer),for:.touchUpInside)
+        invites.setTitle("発行済みの招待",for:.normal)
+        invites.addTarget(self,action:#selector(resend),for:.touchUpInside)
+        let actions=UIStackView(arrangedSubviews:[add,invites]);actions.axis = .vertical;actions.alignment = .center;actions.spacing=4
+        let card=UIStackView(arrangedSubviews:[title,info,actions,status]);card.axis = .vertical;card.spacing=5
+        card.isLayoutMarginsRelativeArrangement=true
+        card.layoutMargins=UIEdgeInsets(top:10,left:12,bottom:10,right:12)
+        card.backgroundColor = .secondarySystemGroupedBackground;card.layer.cornerRadius=16
+        info.setContentCompressionResistancePriority(.required,for:.vertical)
+        card.setContentCompressionResistancePriority(.required,for:.vertical)
+        let stack=UIStackView(arrangedSubviews:[card,web]);stack.axis = .vertical;stack.spacing=8
         stack.translatesAutoresizingMaskIntoConstraints=false;view.addSubview(stack)
         let g=view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([stack.topAnchor.constraint(equalTo:g.topAnchor,constant:6),stack.bottomAnchor.constraint(equalTo:g.bottomAnchor),stack.leadingAnchor.constraint(equalTo:g.leadingAnchor,constant:8),stack.trailingAnchor.constraint(equalTo:g.trailingAnchor,constant:-8)])
@@ -169,16 +193,15 @@ final class HostView:UIViewController,WKNavigationDelegate,WKScriptMessageHandle
         do {
             let service=try LocalHost()
             host=service
+            codes=service.initialCodes
             service.onStatus = { [weak self] ready,text in self?.showStatus(ready,text) }
             showStatus(false,"親機を準備中")
         } catch { status.text="試験データを開けません";info.text="既存の棚卸しアプリには影響しません" }
     }
     private func showStatus(_ ready:Bool,_ text:String) {
         self.ready=ready;status.text=text
-        if let codes=host?.codes {
-            let address=wifiIPv4().map{"http://\($0):8765/"} ?? "Wi-Fiにつないでな"
-            info.text="共有先：\(address)\n参加者の担当コード：\(codes[1])"
-        }
+        info.text=wifiIPv4().map{"http://\($0):8765/"} ?? "同じWi-Fiにつないでな"
+        updateButtons()
         if ready && web.url == nil && !loading {loading=true;web.load(URLRequest(url:local))}
     }
     func resume() {
@@ -188,11 +211,42 @@ final class HostView:UIViewController,WKNavigationDelegate,WKScriptMessageHandle
             showStatus(true,"親機：接続待ち")
         }
     }
-    func pause() {ready=false;host?.stop()}
-    @objc private func copyPeer() {
-        guard let ip=wifiIPv4(),let code=host?.codes[1] else {status.text="先にWi-Fiにつないでな";return}
-        UIPasteboard.general.string="http://\(ip):8765/\n担当Bコード：\(code)"
-        status.text="共有先をコピーしました"
+    func pause() {ready=false;updateButtons();host?.stop()}
+    private func updateButtons() {
+        invites.isHidden = codes.count < 2
+        add.isEnabled = ready && wifiIPv4() != nil && codes.count < Session.limit
+        invites.isEnabled = ready && wifiIPv4() != nil
+        if codes.count >= Session.limit { add.configuration?.title = "参加者の上限に達しました" }
+    }
+    private func name(_ i:Int) -> String { "担当"+String(UnicodeScalar(65+i)!) }
+    @objc private func addPeer() {
+        guard add.isEnabled, let host else { return }
+        add.isEnabled=false
+        host.addParticipant { [weak self] next in
+            guard let self else {return}
+            defer { self.updateButtons() }
+            guard let next else { self.status.text="参加者を追加できませんでした";return }
+            self.codes=next
+            self.shareInvite(next.count-1)
+        }
+    }
+    @objc private func resend() {
+        let picker=UIAlertController(title:"発行済みの招待",message:"送り直す担当を選んでな",preferredStyle:.actionSheet)
+        for i in codes.indices.dropFirst() {
+            picker.addAction(UIAlertAction(title:name(i),style:.default) { [weak self] _ in
+                DispatchQueue.main.asyncAfter(deadline:.now()+0.35) { self?.shareInvite(i) }
+            })
+        }
+        picker.addAction(UIAlertAction(title:"閉じる",style:.cancel))
+        picker.popoverPresentationController?.sourceView=invites
+        present(picker,animated:true)
+    }
+    private func shareInvite(_ i:Int) {
+        guard let ip=wifiIPv4(),codes.indices.contains(i),i>0 else { status.text="先にWi-Fiにつないでな";return }
+        let text="棚卸しに参加（\(name(i))）\nhttp://\(ip):8765/\n担当コード：\(codes[i])\n同じWi-Fiにつないで開いてな。"
+        let sheet=UIActivityViewController(activityItems:[text],applicationActivities:nil)
+        sheet.popoverPresentationController?.sourceView=invites
+        present(sheet,animated:true)
     }
     func userContentController(_ userContentController:WKUserContentController,didReceive message:WKScriptMessage) {
         let u=message.frameInfo.request.url
@@ -217,7 +271,7 @@ final class HostView:UIViewController,WKNavigationDelegate,WKScriptMessageHandle
     }
     func webView(_ webView:WKWebView,didFinish navigation:WKNavigation!) {
         loading=false
-        guard let code=host?.codes.first else {return}
+        guard let code=host?.ownerCode else {return}
         webView.callAsyncJavaScript("return window.tanaJoinHost(code)",arguments:["code":code],in:nil,in:.page,completionHandler:nil)
     }
     private func saveReview() {

@@ -8,7 +8,7 @@ async function client(native){
  let webKit=native?{messageHandlers:handlers}:undefined;
  const w={webkit:webKit};
  vm.runInNewContext(script,{window:w,document:{getElementById:get},localStorage:{getItem(){},setItem(){}},sessionStorage:{getItem(){},setItem(){}},setInterval(){},addEventListener(){},setTimeout,clearTimeout,AbortController,
- fetch:async()=>({status:200,ok:true,json:async()=>({who:0,people:[{rev:1,done:true,qty:[3,null,0]},{rev:1,done:true,qty:[null,5,0]}],totals:[3,5,0]})})});
+ fetch:async()=>({status:200,ok:true,json:async()=>({who:0,joined:[true,true],products:['001','002','003'].map(code=>({code:'TANAORO-DEMO-'+code,label:'Test '+code})),people:[{rev:1,done:true,qty:[3,null,0]},{rev:1,done:true,qty:[null,5,0]}],totals:[3,5,0]})})});
  if(native){assert.equal(typeof w.tanaJoinHost,'function');await w.tanaJoinHost('12345678')}
  else{get('code').value='12345678';await get('join').onsubmit({preventDefault(){}})}
  })();
