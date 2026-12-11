@@ -95,7 +95,7 @@ let codeD=try freshStock.addParticipant()[3]
 let snapB=try JSONDecoder().decode(Snapshot.self,from:api(freshStock,codeB).data)
 precondition(snapB.products[0].code=="0000000000001" && snapB.products[1].code.isEmpty)
 precondition(snapB.products[2].code.isEmpty && snapB.people[0].qty.isEmpty && snapB.totals[0]==nil)
-precondition(snapB.left==499 && !snapB.exportable && !snapB.scopeEditable)
+precondition(snapB.left==499 && !snapB.exportable && !snapB.scopeEditable && snapB.book==nil && snapB.variance==nil)
 do {try freshStock.setScope(1,1);preconditionFailure("edited established shared count scope")} catch StockError.bad(_) {}
 precondition(freshStock.session.stock?[1].scope==2)
 print("PASS owner can review and edit before guest join, scope is protected afterward")
@@ -114,6 +114,8 @@ precondition(pruned==[codeA,codeB,codeC] && api(freshStock,codeD).status==401)
 let aCounts=Record(rev:1,qty:loaded.indices.map{i in i==1||i==2 ? nil:0},done:true)
 precondition(api(freshStock,codeA,body(aCounts)).status==200)
 let after=try HostStore(file:stockPath)
+let stockSnapshot=try JSONDecoder().decode(Snapshot.self,from:api(after,codeA).data)
+precondition(stockSnapshot.book?[0]=="8" && stockSnapshot.variance?[0]=="2")
 let report=after.reviewCSV()!
 precondition(report.contains(",8,10,2,自部署 実数,0,6,4"))
 precondition(report.contains(",8,8,0,別部署 帳簿値,,,"))
@@ -140,3 +142,11 @@ if CommandLine.arguments.count>1 {
     precondition(sjis.count==1 && sjis[0].label=="テスト部品" && sjis[0].barcode=="0000000000001")
 }
 print("PASS 501 rows, 3 separate counts, retries, restart, assigned policy, zero vs missing, no overwrite, new stock book, duplicate validation")
+
+let inviteExample="http://192.168.2.13:8765/#12345678123456781234567812345678"
+let validated=GuestInvite(inviteExample)
+precondition(validated?.url.absoluteString==inviteExample)
+precondition(GuestInvite(inviteExample.replacingOccurrences(of:"192.168.2.13",with:"127.0.0.1"))==nil)
+precondition(GuestInvite(inviteExample.replacingOccurrences(of:"/#",with:"/api#"))==nil)
+precondition(validated?.isGuestPage(URL(string:"http://192.168.2.14:8765/"))==false)
+print("PASS invite parsing and matching guest host")

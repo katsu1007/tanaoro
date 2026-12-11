@@ -5,7 +5,8 @@ import UIKit
 final class UnifiedRootView:UIViewController {
     private let reader=ShelfViewController()
     private let shared=HostView()
-    private let tabs=UISegmentedControl(items:["いつもの棚卸し","みんなで棚卸し"])
+    private let guest=GuestView()
+    private let tabs=UISegmentedControl(items:["いつもの棚卸し","みんなで棚卸し","参加する"])
     private let content=UIView()
     private var current:UIViewController?
     private var sharedStarted=false
@@ -27,7 +28,7 @@ final class UnifiedRootView:UIViewController {
         changeTab()
     }
     @objc private func changeTab() {
-        let next:UIViewController = tabs.selectedSegmentIndex==0 ? reader:shared
+        let next:UIViewController = tabs.selectedSegmentIndex==0 ? reader : (tabs.selectedSegmentIndex==1 ? shared : guest)
         guard current !== next else {return}
         if let current {current.willMove(toParent:nil);current.view.removeFromSuperview();current.removeFromParent()}
         addChild(next);content.addSubview(next.view);next.view.translatesAutoresizingMaskIntoConstraints=false

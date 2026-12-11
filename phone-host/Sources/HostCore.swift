@@ -40,6 +40,8 @@ struct Snapshot: Codable {
     let joined: [Bool]
     let products: [Product]
     let totals: [Int?]
+    let book: [String]?
+    let variance: [String?]?
     let locked: Bool
     let scopeEditable: Bool
     let left: Int
@@ -248,7 +250,12 @@ final class HostStore {
             i==who ? person : Record(rev:0,qty:[],done:person.done)
         }
         let left=countable.filter{sums[$0]==nil}.count
-        let data=try? JSONEncoder().encode(Snapshot(who:who,people:people,joined:session.joined,products:products,totals:sums,locked:isLocked,scopeEditable:who==0 && scopeEditable,left:left,exportable:who==0 && complete,stamp:stamp))
+        let ownerStock=who==0 ? session.stock:nil
+        let books=ownerStock?.map{NSDecimalNumber(decimal:$0.book).stringValue}
+        let differences=ownerStock?.enumerated().map{ i,row in
+            sums[i].map{NSDecimalNumber(decimal:Decimal($0)-row.book).stringValue}
+        }
+        let data=try? JSONEncoder().encode(Snapshot(who:who,people:people,joined:session.joined,products:products,totals:sums,book:books,variance:differences,locked:isLocked,scopeEditable:who==0 && scopeEditable,left:left,exportable:who==0 && complete,stamp:stamp))
         return data.map {HTTPReply(status:status,data:$0)} ?? HTTPReply(status:500)
     }
 }

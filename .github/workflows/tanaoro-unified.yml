@@ -30,7 +30,7 @@ jobs:
       - name: Verify Swift session, HTTP and replay behavior
         run: |
           cd phone-host
-          swiftc -swift-version 5 Sources/StockCSV.swift Sources/HostCore.swift Tests/main.swift -o /tmp/tana-host-test
+          swiftc -swift-version 5 Sources/StockCSV.swift Sources/HostCore.swift Sources/GuestInvite.swift Tests/main.swift -o /tmp/tana-host-test
           printf '%s\r\n' '棚卸番号,明細番号,倉庫コード,バーコード,ロット１,ロット２,在庫状態コード,ロケーション,品名,論理現品数,PC棚卸数,モバイル棚卸数' 'R1,1,01,0000000000001,,,1,棚,テスト部品,8,,' | iconv -f UTF-8 -t CP932 >/tmp/tana-sjis.csv
           /tmp/tana-host-test /tmp/tana-sjis.csv
       - name: Verify QR selects the item without recording a count
@@ -46,7 +46,7 @@ jobs:
           echo "b5299b37917a1fe7a8cab9dd5cc6b8accf82663add80abe5bf7761a921cc6602  /tmp/tana-jsqr.tgz" | shasum -a 256 -c -
           tar -xOf /tmp/tana-jsqr.tgz package/dist/jsQR.js > phone-host/web/jsqr.js
           tar -xOf /tmp/tana-jsqr.tgz package/LICENSE > phone-host/web/jsqr-LICENSE.txt
-      - name: Verify guest photo QR through the bundled decoder
+      - name: Verify live scanner bridge, decoded QR and offline count queue
         run: node phone-host/Tests/guest-flow.test.cjs
       - name: Install XcodeGen
         run: brew install xcodegen
@@ -67,4 +67,36 @@ jobs:
         with:
           name: Tanaoro-Unified-unsigned
           path: Tanaoro-Unified-unsigned.ipa
+          if-no-files-found: error
+
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Verify Android invite validation and build participant APK
+        working-directory: android-guest
+        run: |
+          javac -d /tmp/tana-invite-test app/src/main/java/jp/tanaoro/guest/GuestInvite.java InviteTest.java
+          java -cp /tmp/tana-invite-test jp.tanaoro.guest.InviteTest
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          gradle --no-daemon :app:assembleRelease
+          mkdir -p /tmp/tana-android-artifact
+          tools35="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools35/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk /tmp/tana-android-artifact/Tanaoro-Guest-unsigned.apk
+          "$tools35/zipalign" -c -p 4 /tmp/tana-android-artifact/Tanaoro-Guest-unsigned.apk
+          cp "$tools35/lib/apksigner.jar" /tmp/tana-android-artifact/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tanaoro-Android-build
+          path: /tmp/tana-android-artifact/
           if-no-files-found: error
