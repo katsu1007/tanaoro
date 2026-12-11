@@ -13,8 +13,8 @@ async function client(native){
  else{get('code').value='12345678123456781234567812345678';await get('join').onsubmit({preventDefault(){}})}
  })();
  assert.equal(get('nativeQR').hidden,!native);
- assert.equal(get('guestLiveQR').hidden,true);
+ assert.equal(get('guestLiveQR').hidden,native);
  assert.equal(get('exportCSV').hidden,!native);
  if(native){assert.equal(get('exportCSV').disabled,false);get('exportCSV').onclick();assert.deepEqual(messages,['export'])}
 }
-(async()=>{await client(true);await client(false);console.log('PASS local host auto-join, browser fallback has no camera, host-only export')})().catch(e=>{console.error(e);process.exitCode=1})
+(async()=>{await client(true);await client(false);console.log('PASS local host auto-join, browser has Web camera launcher, host-only export')})().catch(e=>{console.error(e);process.exitCode=1})

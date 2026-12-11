@@ -55,15 +55,40 @@ let products=[],dirty=[],state,queue=[],busy=false,blocked=false,visibleLimit=40
 const role=i=>'担当'+String.fromCharCode(65+i);
 const activeProducts=()=>products.some(p=>p.code!=='');
 const native=!!window.webkit?.messageHandlers?.tanaHostQR;
-let androidCamera=false;
-const hasGuestCamera=()=>!!window.webkit?.messageHandlers?.tanaGuestQR||androidCamera;
+const cameraURL='https://shelf-live-qr-7f3a.chummycupcake256.chatgpt.site/';
+const cameraOrigin='https://shelf-live-qr-7f3a.chummycupcake256.chatgpt.site';
+const hasGuestCamera=()=>!native;
+const ticketStore=ticket=>'tana-web-camera:'+ticket;
+let scanWindow=null,scanTicket=null;
 function openGuestCamera(){
- if(window.webkit?.messageHandlers?.tanaGuestQR)window.webkit.messageHandlers.tanaGuestQR.postMessage('scan');
- else if(androidCamera)window.location.href='tanaoro-native://scan/product';
+ if(native||!state?.locked||!key)return;
+ const hint=$('scanStatus');
+ try{
+  if(scanTicket){try{localStorage.removeItem(ticketStore(scanTicket));scanWindow?.close()}catch{}}
+  const bytes=crypto.getRandomValues(new Uint8Array(16));
+  const ticket=Array.from(bytes,n=>n.toString(16).padStart(2,'0')).join('');
+  localStorage.setItem(ticketStore(ticket),JSON.stringify({key,expires:Date.now()+180000}));
+  setTimeout(()=>{try{localStorage.removeItem(ticketStore(ticket))}catch{}},185000);
+  scanTicket=ticket;
+  const url=cameraURL+'#'+new URLSearchParams({host:window.location.origin,ticket});
+  hint.textContent='カメラが開きます。商品ラベルを緑の枠に入れてください。';
+  scanWindow=window.open(url,'tanaoro-live-'+ticket);
+  if(!scanWindow)window.location.assign(url);
+ }catch{hint.textContent='カメラを開けません。品名検索で商品を選んでください。';}
 }
-window.tanaUseAndroidCamera=()=>{androidCamera=true;render();renderGuest()};
-
-if(!native)document.body?.classList.add('guest');
+addEventListener('message',e=>{
+ if(e.origin!==cameraOrigin || !scanWindow || e.source!==scanWindow || !scanTicket || e.data?.ticket!==scanTicket)return;
+ const ticket=scanTicket;
+ if(e.data.type==='tanaoro-scan-cancel'){
+  scanTicket=null;scanWindow=null;try{localStorage.removeItem(ticketStore(ticket))}catch{}
+  return;
+ }
+ if(e.data.type!=='tanaoro-scan'||typeof e.data.code!=='string'||!e.data.code.length||e.data.code.length>128)return;
+ scanTicket=null;
+ const from=scanWindow;scanWindow=null;
+ try{from.postMessage({type:'tanaoro-scan-ack',ticket},cameraOrigin)}catch{}
+ window.tanaHostRead(e.data.code);
+});
 const post=(name,value)=>window.webkit?.messageHandlers?.[name]?.postMessage(value);
 const scopeName=['未分類','自部署','別部署（帳簿値）','入力済み（変更なし）'];
 const ownItem=p=>p.code!==''&&(p.scope==null||p.scope===1);
@@ -119,7 +144,7 @@ function renderGuest(){
  $('guestCard').classList?.toggle('empty',!active);
  $('guestProduct').textContent=active?(item.label||item.code):'商品を選んでください';
  $('guestCode').textContent=active?item.code:'';
- $('guestHint').textContent=active?(justSaved||(me?.qty?.[guestIndex]==null?'数を入れて「数量を記録」を押してください。':'記録した数を表示中。再記録すると自分の数だけ上書きします。')):(hasGuestCamera()?'商品QRをスキャンするか、品名で探してください。':'品名で探してください。ライブQRを使うには参加用アプリを開いてください。');
+ $('guestHint').textContent=active?(justSaved||(me?.qty?.[guestIndex]==null?'数を入れて「数量を記録」を押してください。':'記録した数を表示中。再記録すると自分の数だけ上書きします。')):(hasGuestCamera()?'商品QRをスキャンするか、品名で探してください。':'品名で探してください。');
  $('guestAmount').hidden=!active;
  if(active)$('guestQty').value=dirty[guestIndex]??me?.qty?.[guestIndex]??'';
  const count=active?state?.totals?.[guestIndex]:null;
@@ -275,9 +300,20 @@ window.tanaJoinHost=code=>enter(code);window.tanaRefresh=async()=>{if(state)dele
 $('join').onsubmit=e=>{e.preventDefault();return enter($('code').value)};
 render();
 if(!native){try{
- const fragment=String(window.location?.hash??'').slice(1);
- if(fragment){window.history.replaceState(null,'',window.location.pathname);enter(fragment)}
- else {const code=sessionStorage.getItem('tana-stock-code');if(code)enter(code)}
+ const fragment=String(window.location?.hash??'').slice(1),params=new URLSearchParams(fragment);
+ const ticket=params.get('scan'),code=params.get('code');
+ if(ticket&&/^[a-f0-9]{32}$/.test(ticket)){
+  window.history.replaceState(null,'',window.location.pathname);
+  const item=JSON.parse(localStorage.getItem(ticketStore(ticket))||'null');
+  localStorage.removeItem(ticketStore(ticket));
+  const savedKey=sessionStorage.getItem('tana-stock-code');
+  if(item&&item.expires>Date.now()&&typeof code==='string'&&code.length>0&&code.length<=128&&(!savedKey||savedKey===item.key)){
+   enter(item.key).then(()=>window.tanaHostRead(code));
+  }else if(savedKey)enter(savedKey);
+  else say('元のタブに戻るか、招待リンクから開き直してください。');
+ }else if(fragment){
+  window.history.replaceState(null,'',window.location.pathname);enter(fragment);
+ }else{const code=sessionStorage.getItem('tana-stock-code');if(code)enter(code)}
 }catch{}}
 setInterval(tick,1800);addEventListener('online',tick);
 </script></html>

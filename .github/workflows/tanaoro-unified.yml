@@ -46,7 +46,7 @@ jobs:
           echo "b5299b37917a1fe7a8cab9dd5cc6b8accf82663add80abe5bf7761a921cc6602  /tmp/tana-jsqr.tgz" | shasum -a 256 -c -
           tar -xOf /tmp/tana-jsqr.tgz package/dist/jsQR.js > phone-host/web/jsqr.js
           tar -xOf /tmp/tana-jsqr.tgz package/LICENSE > phone-host/web/jsqr-LICENSE.txt
-      - name: Verify live scanner bridge, decoded QR and offline count queue
+      - name: Verify Web camera return, QR and offline count queue
         run: node phone-host/Tests/guest-flow.test.cjs
       - name: Install XcodeGen
         run: brew install xcodegen
@@ -69,38 +69,3 @@ jobs:
           path: Tanaoro-Unified-unsigned.ipa
           if-no-files-found: error
 
-  android:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: android-actions/setup-android@v4.0.3
-        with:
-          packages: 'platform-tools'
-          log-accepted-android-sdk-licenses: 'false' 
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.10.2'
-      - name: Verify Android invite validation and build participant APK
-        working-directory: android-guest
-        run: |
-          javac -d /tmp/tana-invite-test app/src/main/java/jp/tanaoro/guest/GuestInvite.java InviteTest.java
-          java -cp /tmp/tana-invite-test jp.tanaoro.guest.InviteTest
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
-          gradle --no-daemon :app:assembleRelease
-          mkdir -p /tmp/tana-android-artifact
-          tools35="$ANDROID_HOME/build-tools/35.0.0"
-          "$tools35/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk /tmp/tana-android-artifact/Tanaoro-Guest-unsigned.apk
-          "$tools35/zipalign" -c -p 4 /tmp/tana-android-artifact/Tanaoro-Guest-unsigned.apk
-          cp "$tools35/lib/apksigner.jar" /tmp/tana-android-artifact/
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Tanaoro-Android-build
-          path: /tmp/tana-android-artifact/
-          if-no-files-found: error
