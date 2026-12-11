@@ -1,0 +1,27 @@
+import Foundation
+let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+defer { try? FileManager.default.removeItem(at: scratch) }
+let store = try HostStore(file: scratch)
+let page = Data("example".utf8)
+func api(_ store: HostStore, _ code: String, _ payload: String? = nil) -> HTTPReply {
+    let request = HTTPMessage(method: payload == nil ? "GET" : "PUT", path: "/api", headers: ["x-tana-code":code,"host":"127.0.0.1:8765","content-type":"application/json"], body:Data((payload ?? "").utf8))
+    return store.handle(request, page:page)
+}
+let a=store.session.codes[0], b=store.session.codes[1]
+let q1 = #"{"rev":1,"qty":[5,null,null],"done":false}"#
+let q2 = #"{"rev":2,"qty":[5,7,0],"done":true}"#
+precondition(api(store,"incorrect").status == 401)
+precondition(api(store,b,q1).status == 200)
+precondition(api(store,b,q1).status == 200)
+precondition(api(store,b,q2).status == 200)
+let restored=try HostStore(file:scratch)
+precondition(restored.session.codes == [a,b])
+precondition(restored.session.people[1].qty == [5,7,0])
+precondition(restored.session.people[1].done)
+precondition(restored.session.people[0].qty == [nil,nil,nil])
+precondition(api(restored,b,q2).status == 200)
+precondition(api(restored,b,q1).status == 409)
+let split=Data("PUT /api HTTP/1.1\r\nHost: localhost\r\nContent-Length: 2\r\n\r\n".utf8)
+precondition(try! HTTPMessage.parse(split) == nil)
+precondition(try! HTTPMessage.parse(split+Data("{}".utf8))?.body == Data("{}".utf8))
+print("PASS: role isolation, retries, recovery from persisted state, HTTP split reads")
