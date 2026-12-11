@@ -1,0 +1,35 @@
+name: TanaoroHost
+options:
+  deploymentTarget:
+    iOS: '16.0'
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+targets:
+  TanaoroHost:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+      - path: web
+        type: folder
+        buildPhase: resources
+    info:
+      path: GeneratedInfo.plist
+      properties:
+        CFBundleDisplayName: 棚卸し親機テスト
+        NSLocalNetworkUsageDescription: 同じWi-Fiで棚卸しの架空データを共有するために使います
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+          NSExceptionDomains:
+            '127.0.0.1':
+              NSExceptionAllowsInsecureHTTPLoads: true
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: jp.tanaoro.hosttrial
+        TARGETED_DEVICE_FAMILY: '1'
+        MARKETING_VERSION: '1.0.0'
+        CURRENT_PROJECT_VERSION: '1'
