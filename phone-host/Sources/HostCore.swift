@@ -77,6 +77,19 @@ final class HostStore {
             try JSONEncoder().encode(session).write(to: file, options: .atomic)
         }
     }
+    func reviewCSV() -> String? {
+        let people = session.people
+        guard people.allSatisfy({$0.done}), (0..<3).allSatisfy({i in people.contains(where:{$0.qty[i] != nil})}) else {return nil}
+        var lines=["\u{FEFF}試験バーコード,担当A,担当B,合計"]
+        for i in 0..<3 {
+            let a=people[0].qty[i],b=people[1].qty[i]
+            let aText=a.map{String($0)} ?? ""
+            let bText=b.map{String($0)} ?? ""
+            let code=String(format:"TANAORO-DEMO-%03d",i+1)
+            lines.append("\(code),\(aText),\(bText),\((a ?? 0)+(b ?? 0))")
+        }
+        return lines.joined(separator:"\r\n")+"\r\n"
+    }
     // Called only on the listener's serial queue.
     func handle(_ msg: HTTPMessage, page: Data, decoder: Data = Data()) -> HTTPReply {
         guard let host = msg.headers["host"], !host.isEmpty else { return HTTPReply(status:400) }
