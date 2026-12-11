@@ -141,8 +141,8 @@ final class HostStore {
         return session.codes
     }
     func setScope(_ index:Int,_ scope:Int) throws {
-        guard !isLocked, var rows=session.stock,(index == -1 && scope == 1 || rows.indices.contains(index) && rows[index].scope != 3),(0...2).contains(scope) else {throw StockError.bad("この区分は変更できません")}
-        if index == -1 { for i in rows.indices where rows[i].scope==0 {rows[i].scope=1} }
+        guard !isLocked, var rows=session.stock,(index == -1 && scope == 2 || rows.indices.contains(index) && rows[index].scope != 3),(0...2).contains(scope) else {throw StockError.bad("この区分は変更できません")}
+        if index == -1 { for i in rows.indices where rows[i].scope==0 {rows[i].scope=2} }
         else {rows[index].scope=scope}
         var next=session;next.stock=rows
         try save(next)

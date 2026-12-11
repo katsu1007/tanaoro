@@ -10,13 +10,13 @@
 <button disabled id="done">完了にする</button><button id="exportCSV" disabled hidden>確認用CSVを共有</button></section>
 <section id="scanbox" hidden><strong>商品QRを読む</strong><div><button type="button" id="nativeQR" hidden>カメラでQRを読む</button><button id="photoQR" type="button" hidden>QRを撮る</button><button id="chooseQR" type="button" hidden>写真を選ぶ</button><input hidden id="captureQR" type="file" accept="image/*" capture="environment"><input hidden id="selectPhoto" type="file" accept="image/*"></div><p class="small" id="scanStatus" role="status"></p></section>
 <section id="empty" hidden>親機で棚卸明細CSVを開いてください。</section>
-<section id="scopeBox" hidden><strong>部署区分</strong><p class="small">自部署は実際に数えます。別部署は今回の帳簿値を使い、入力済みの品目は触りません。</p><button id="bulkOwn" type="button">未分類をまとめて自部署にする</button><button id="startCount" type="button">区分を確定して数え始める</button></section>
+<section id="scopeBox" hidden><strong>部署区分</strong><p class="small">自部署は実際に数えます。別部署は今回の帳簿値を使い、入力済みの品目は触りません。</p><p id="scopeStatus" role="status" style="font-weight:700"></p><p id="scopeBreakdown" class="small"></p><button id="onlyUnclassified" type="button" aria-pressed="false">未分類だけ表示</button><button id="bulkOther" type="button">未分類をまとめて別部署にする</button><button id="startCount" type="button">区分を確定して数え始める</button></section>
 <section id="searchBox" hidden><label for="query">品名・品番・バーコードで探す</label><input id="query" type="search" style="max-width:95%;width:94%" placeholder="品目を検索"><p id="resultCount" class="small"></p><button id="more" type="button" hidden>さらに表示</button></section>
 <div id="items"></div>
 <script src="/jsqr.js"></script>
 <script>
 const $=id=>document.getElementById(id);let key='',saved='';
-let products=[],dirty=[],state,queue=[],busy=false,blocked=false,visibleLimit=40,pinned=null;
+let products=[],dirty=[],state,queue=[],busy=false,blocked=false,visibleLimit=40,pinned=null,onlyUnclassified=false;
 const role=i=>'担当'+String.fromCharCode(65+i);
 const activeProducts=()=>products.some(p=>p.code!=='');
 const native=!!window.webkit?.messageHandlers?.tanaHostQR;
@@ -25,7 +25,7 @@ const scopeName=['未分類','自部署','別部署（帳簿値）','入力済�
 const ownItem=p=>p.code!==''&&(p.scope==null||p.scope===1);
 function showItems(){
  const query=String($('query').value??'').trim().toLowerCase();
- const selected=products.map((p,i)=>({p,i})).filter(({p,i})=>p.code!==''&&(pinned===i||(!query||(p.code+' '+p.label).toLowerCase().includes(query))));
+ const selected=products.map((p,i)=>({p,i})).filter(({p,i})=>p.code!==''&&(!onlyUnclassified||p.scope===0)&&(pinned===i||(!query||(p.code+' '+p.label).toLowerCase().includes(query))));
  let shown=selected.slice(0,visibleLimit);
  if(pinned!==null&&!shown.some(x=>x.i===pinned)){const item=selected.find(x=>x.i===pinned);if(item)shown=[item,...shown]}
  $('resultCount').textContent=selected.length+'件中 '+shown.length+'件';
@@ -56,7 +56,17 @@ function loadProducts(next){
 }
 $('query').oninput=()=>{pinned=null;visibleLimit=40;showItems()};
 $('more').onclick=()=>{visibleLimit+=40;showItems()};
-$('bulkOwn').onclick=()=>{if(confirm('画面の検索に関係なく、未分類の全品目を「自部署」にしますか？'))post('tanaStockScope',{i:-1,scope:1})};
+$('onlyUnclassified').onclick=()=>{
+ onlyUnclassified=!onlyUnclassified;visibleLimit=40;pinned=null;$('query').value='';
+ $('onlyUnclassified').textContent=onlyUnclassified?'すべて表示':'未分類だけ表示';
+ $('onlyUnclassified').setAttribute?.('aria-pressed',String(onlyUnclassified));showItems();
+};
+$('bulkOther').onclick=()=>{
+ const remaining=products.filter(p=>p.scope===0).length;
+ if(remaining&&confirm('未分類の'+remaining+'件をすべて別部署にします。検索で隠れた品目も対象です。すでに設定した区分は変わりません。')){
+  post('tanaStockScope',{i:-1,scope:2});
+ }
+};
 $('startCount').onclick=()=>{if(confirm('区分を確定すると、この棚卸し中は変更できません。進めますか？'))post('tanaStockStart','start')};
 const say=t=>{$('status').textContent=t};
 function persist(next){try{localStorage.setItem(saved,JSON.stringify(next));queue=next;return true}catch{blocked=true;say('端末に保存できへん。入力した画面を閉じずに確認してな');return false}}
@@ -67,6 +77,12 @@ function render(){
  $('scanbox').hidden=!usable||blocked;
  $('empty').hidden=!state||activeProducts();
  $('scopeBox').hidden=!native||!state||state.locked||!activeProducts();
+ const byScope=[0,0,0,0];for(const p of products)if(p.code&&Number.isInteger(p.scope))byScope[p.scope]++;
+ $('scopeStatus').textContent=byScope[0]?'未分類：'+byScope[0]+'件':'区分チェック完了（未分類0件）';
+ $('scopeBreakdown').textContent='自部署 '+byScope[1]+'件 ／ 別部署 '+byScope[2]+'件 ／ 入力済み '+byScope[3]+'件'+(byScope[0]===0&&byScope[1]===0?'。自部署を1件以上選んでください。':'');
+ $('bulkOther').disabled=byScope[0]===0;
+ $('startCount').disabled=byScope[0]>0||byScope[1]===0;
+ if(state?.locked)onlyUnclassified=false;
  $('searchBox').hidden=!activeProducts();
  $('nativeQR').hidden=!native;$('photoQR').hidden=native;$('chooseQR').hidden=native;
  const exporter=!!window.webkit?.messageHandlers?.tanaHostExport;
@@ -162,7 +178,7 @@ async function enter(code){
  try{sessionStorage.setItem('tana-stock-code',key)}catch{}
  say('担当を確認中…');return tick();
 }
-window.tanaJoinHost=code=>enter(code);window.tanaRefresh=()=>{if(state)delete state.stamp;tick()};
+window.tanaJoinHost=code=>enter(code);window.tanaRefresh=()=>{if(state)delete state.stamp;return tick()};
 $('join').onsubmit=e=>{e.preventDefault();return enter($('code').value)};
 render();
 if(!native){try{

@@ -82,7 +82,7 @@ precondition(loaded.count==501 && loaded[0].barcode=="0000000000001" && loaded[0
 precondition(loaded[2].scope==3)
 let codeA=try freshStock.importStock(Data(src.utf8))[0]
 try freshStock.setScope(1,2)
-try freshStock.setScope(-1,1)
+for i in loaded.indices where i != 1 && i != 2 { try freshStock.setScope(i,1) }
 try freshStock.lockScopes()
 let codeB=try freshStock.addParticipant()[1]
 let codeC=try freshStock.addParticipant()[2]
@@ -114,6 +114,15 @@ precondition(report.contains(",8,15000,14992,自部署 実数,0,,15000"))
 let next=try after.importStock(Data(fixture("B",12).utf8))
 precondition(next[0] != codeA && after.session.stock?[1].scope==2 && after.session.stock?[1].book==12)
 precondition(after.session.people[0].qty[0]==nil && after.reviewCSV()==nil)
+try after.setScope(4,0)
+try after.setScope(5,0)
+try after.setScope(-1,2)
+let scopes=after.session.stock!.map{$0.scope}
+precondition(Array(scopes.prefix(7)) == [1,2,3,1,2,2,1])
+let reloaded=try HostStore(file:stockPath)
+precondition(reloaded.session.stock!.map{$0.scope}==scopes)
+print("PASS bulk other touches only formerly unclassified rows and survives restart")
+
 let dup=src.replacingOccurrences(of:"0000000000002",with:"0000000000001")
 do{_=try StockCSV.parse(dup,remembered:[:]);preconditionFailure("Accepted ambiguous barcode")}catch StockError.bad(_){}
 if CommandLine.arguments.count>1 {

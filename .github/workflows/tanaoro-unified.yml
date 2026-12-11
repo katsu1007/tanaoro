@@ -39,6 +39,7 @@ jobs:
           node phone-host/Tests/unified-client.test.cjs
           node phone-host/Tests/roster-client.test.cjs
           node phone-host/Tests/stock-smoke.test.cjs
+          node phone-host/Tests/scope-review.test.cjs
       - name: Bundle pinned local photo decoder
         run: |
           curl -fLSs --retry 3 --max-time 90 https://registry.npmjs.org/jsqr/-/jsqr-1.4.0.tgz -o /tmp/tana-jsqr.tgz
