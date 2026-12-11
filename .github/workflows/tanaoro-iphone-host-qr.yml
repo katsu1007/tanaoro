@@ -1,0 +1,44 @@
+name: Build Tanaoro iPhone QR Sync Trial
+on:
+  push:
+    branches: [verify/tanaoro-iphone-host-qr]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify Swift session, HTTP and replay behavior
+        run: |
+          cd phone-host
+          swiftc -swift-version 5 Sources/HostCore.swift Tests/main.swift -o /tmp/tana-host-test
+          /tmp/tana-host-test
+      - name: Verify QR selects the item without recording a count
+        run: node phone-host/Tests/qr-client.test.cjs
+      - name: Bundle pinned local photo decoder
+        run: |
+          curl -fLSs --retry 3 --max-time 90 https://registry.npmjs.org/jsqr/-/jsqr-1.4.0.tgz -o /tmp/tana-jsqr.tgz
+          echo "b5299b37917a1fe7a8cab9dd5cc6b8accf82663add80abe5bf7761a921cc6602  /tmp/tana-jsqr.tgz" | shasum -a 256 -c -
+          tar -xOf /tmp/tana-jsqr.tgz package/dist/jsQR.js > phone-host/web/jsqr.js
+          tar -xOf /tmp/tana-jsqr.tgz package/LICENSE > phone-host/web/jsqr-LICENSE.txt
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Build separate iPhone host trial
+        run: |
+          cd phone-host
+          xcodegen generate
+          xcodebuild -project TanaoroHost.xcodeproj -target TanaoroHost -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          test -f build/Release-iphoneos/TanaoroHost.app/web/index.html
+          test -f build/Release-iphoneos/TanaoroHost.app/web/jsqr.js
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' build/Release-iphoneos/TanaoroHost.app/Info.plist | grep -Fx jp.tanaoro.hostqrtrial
+          mkdir -p Payload
+          cp -R build/Release-iphoneos/TanaoroHost.app Payload/
+          zip -qr ../Tanaoro-QR-Sync-Trial-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tanaoro-QR-Sync-Trial-unsigned
+          path: Tanaoro-QR-Sync-Trial-unsigned.ipa
+          if-no-files-found: error
