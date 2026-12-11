@@ -30,7 +30,7 @@ struct HTTPReply {
     var type = "application/json; charset=utf-8"
     func wire() -> Data {
         let reason = [200:"OK",400:"Bad Request",401:"Unauthorized",403:"Forbidden",404:"Not Found",405:"Method Not Allowed",409:"Conflict",413:"Payload Too Large",500:"Server Error"][status] ?? "Error"
-        let headers = "HTTP/1.1 \(status) \(reason)\r\nContent-Length: \(data.count)\r\nContent-Type: \(type)\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'\r\n\r\n"
+        let headers = "HTTP/1.1 \(status) \(reason)\r\nContent-Length: \(data.count)\r\nContent-Type: \(type)\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src data: blob:; connect-src 'self'; frame-ancestors 'none'\r\n\r\n"
         return Data(headers.utf8) + data
     }
 }
@@ -78,10 +78,11 @@ final class HostStore {
         }
     }
     // Called only on the listener's serial queue.
-    func handle(_ msg: HTTPMessage, page: Data) -> HTTPReply {
+    func handle(_ msg: HTTPMessage, page: Data, decoder: Data = Data()) -> HTTPReply {
         guard let host = msg.headers["host"], !host.isEmpty else { return HTTPReply(status:400) }
         if let origin = msg.headers["origin"], origin != "http://"+host { return HTTPReply(status:403) }
         if msg.path == "/" && msg.method == "GET" { return HTTPReply(status:200,data:page,type:"text/html; charset=utf-8") }
+        if msg.path == "/jsqr.js" && msg.method == "GET" && !decoder.isEmpty { return HTTPReply(status:200,data:decoder,type:"application/javascript; charset=utf-8") }
         guard msg.path == "/api" else { return HTTPReply(status:404) }
         guard let code = msg.headers["x-tana-code"], let who = session.codes.firstIndex(of: code) else { return HTTPReply(status:401) }
         var status = 200
