@@ -1,7 +1,7 @@
 name: Build Tanaoro Unified IPA
 on:
   push:
-    branches: [verify/tanaoro-unified, verify/tanaoro-roster]
+    branches: [verify/tanaoro-unified, verify/tanaoro-roster, verify/tanaoro-stockroom]
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,13 +30,15 @@ jobs:
       - name: Verify Swift session, HTTP and replay behavior
         run: |
           cd phone-host
-          swiftc -swift-version 5 Sources/HostCore.swift Tests/main.swift -o /tmp/tana-host-test
-          /tmp/tana-host-test
+          swiftc -swift-version 5 Sources/StockCSV.swift Sources/HostCore.swift Tests/main.swift -o /tmp/tana-host-test
+          printf '%s\r\n' '棚卸番号,明細番号,倉庫コード,バーコード,ロット１,ロット２,在庫状態コード,ロケーション,品名,論理現品数,PC棚卸数,モバイル棚卸数' 'R1,1,01,0000000000001,,,1,棚,テスト部品,8,,' | iconv -f UTF-8 -t CP932 >/tmp/tana-sjis.csv
+          /tmp/tana-host-test /tmp/tana-sjis.csv
       - name: Verify QR selects the item without recording a count
         run: |
           node phone-host/Tests/qr-client.test.cjs
           node phone-host/Tests/unified-client.test.cjs
           node phone-host/Tests/roster-client.test.cjs
+          node phone-host/Tests/stock-smoke.test.cjs
       - name: Bundle pinned local photo decoder
         run: |
           curl -fLSs --retry 3 --max-time 90 https://registry.npmjs.org/jsqr/-/jsqr-1.4.0.tgz -o /tmp/tana-jsqr.tgz

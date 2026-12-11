@@ -62,3 +62,62 @@ do { _=try empty.addParticipant(); preconditionFailure("capacity not enforced") 
 let emptySnap=try JSONDecoder().decode(Snapshot.self,from:api(empty,empty.session.codes[0]).data)
 precondition(emptySnap.products.isEmpty && emptySnap.totals.isEmpty && empty.reviewCSV()==nil)
 print("PASS: unique saved guest invitations, individual participation, and a clean initial catalog")
+
+let stockPath=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+defer { try? FileManager.default.removeItem(at:stockPath) }
+let freshStock=try HostStore(file:stockPath)
+func fixture(_ run:String, _ book:Int) -> String {
+    var rows=[StockCSV.headings.joined(separator:",")]
+    for i in 1...501 {
+        let name=i==1 ? "\"テスト,品\"" : "品目\(i)"
+        let barcode=String(format:"%013d",i)
+        let values=[run,String(i),"01",barcode,"","","1","棚","\(name)",String(book),i==3 ? "0":"", ""]
+        rows.append(values.joined(separator:","))
+    }
+    return rows.joined(separator:"\r\n")+"\r\n"
+}
+let src=fixture("A",8)
+let loaded=try StockCSV.parse(src,remembered:[:])
+precondition(loaded.count==501 && loaded[0].barcode=="0000000000001" && loaded[0].label=="テスト,品")
+precondition(loaded[2].scope==3)
+let codeA=try freshStock.importStock(Data(src.utf8))[0]
+try freshStock.setScope(1,2)
+try freshStock.setScope(-1,1)
+try freshStock.lockScopes()
+let codeB=try freshStock.addParticipant()[1]
+let codeC=try freshStock.addParticipant()[2]
+let codeD=try freshStock.addParticipant()[3]
+let snapB=try JSONDecoder().decode(Snapshot.self,from:api(freshStock,codeB).data)
+precondition(snapB.products[0].code=="0000000000001" && snapB.products[1].code.isEmpty)
+precondition(snapB.products[2].code.isEmpty && snapB.people[0].qty.isEmpty && snapB.totals[0]==nil)
+precondition(snapB.left==499 && !snapB.exportable)
+let first=Record(rev:1,qty:loaded.indices.map{$0==0 ? 6:nil},done:true)
+var bad=first;bad.qty[1]=9
+func body(_ r:Record)->String {String(decoding:try! JSONEncoder().encode(r),as:UTF8.self)}
+precondition(api(freshStock,codeB,body(bad)).status==400)
+precondition(api(freshStock,codeB,body(first)).status==200)
+precondition(api(freshStock,codeB,body(first)).status==200)
+var c=first;c.qty[0]=4
+precondition(api(freshStock,codeC,body(c)).status==200)
+precondition(freshStock.reviewCSV()==nil)
+let pruned=try freshStock.removeUnusedInvites()
+precondition(pruned==[codeA,codeB,codeC] && api(freshStock,codeD).status==401)
+let aCounts=Record(rev:1,qty:loaded.indices.map{i in i==1||i==2 ? nil:0},done:true)
+precondition(api(freshStock,codeA,body(aCounts)).status==200)
+let after=try HostStore(file:stockPath)
+let report=after.reviewCSV()!
+precondition(report.contains(",8,10,2,自部署 実数,0,6,4"))
+precondition(report.contains(",8,8,0,別部署 帳簿値,,,"))
+precondition(report.contains(",8,,,入力済み・変更なし,,,"))
+precondition(report.contains(",8,0,-8,自部署 実数,0,,"))
+let next=try after.importStock(Data(fixture("B",12).utf8))
+precondition(next[0] != codeA && after.session.stock?[1].scope==2 && after.session.stock?[1].book==12)
+precondition(after.session.people[0].qty[0]==nil && after.reviewCSV()==nil)
+let dup=src.replacingOccurrences(of:"0000000000002",with:"0000000000001")
+do{_=try StockCSV.parse(dup,remembered:[:]);preconditionFailure("Accepted ambiguous barcode")}catch StockError.bad(_){}
+if CommandLine.arguments.count>1 {
+    let bytes=try Data(contentsOf:URL(fileURLWithPath:CommandLine.arguments[1]))
+    let sjis=try StockCSV.parse(StockCSV.decode(bytes),remembered:[:])
+    precondition(sjis.count==1 && sjis[0].label=="テスト部品" && sjis[0].barcode=="0000000000001")
+}
+print("PASS 501 rows, 3 separate counts, retries, restart, assigned policy, zero vs missing, no overwrite, new stock book, duplicate validation")
