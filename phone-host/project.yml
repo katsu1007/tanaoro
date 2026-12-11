@@ -11,13 +11,16 @@ targets:
     platform: iOS
     sources:
       - Sources
+      - path: reader
+        type: folder
+        buildPhase: resources
       - path: web
         type: folder
         buildPhase: resources
     info:
       path: GeneratedInfo.plist
       properties:
-        CFBundleDisplayName: 棚卸しQR同期テスト
+        CFBundleDisplayName: 棚卸し 統合版
         NSCameraUsageDescription: 架空の商品QRを読み取るために使います
         NSLocalNetworkUsageDescription: 同じWi-Fiで棚卸しの架空データを共有するために使います
         NSAppTransportSecurity:
@@ -30,7 +33,7 @@ targets:
           - UIInterfaceOrientationPortrait
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: jp.tanaoro.hostqrtrial
+        PRODUCT_BUNDLE_IDENTIFIER: jp.tanaoro.unifiedtrial
         TARGETED_DEVICE_FAMILY: '1'
         MARKETING_VERSION: '1.0.0'
         CURRENT_PROJECT_VERSION: '1'
