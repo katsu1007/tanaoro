@@ -22,6 +22,16 @@ once(`function downloadBlob(blob, filename) {
       }
       const a`);
 once("XLSX.writeFile(wb, filename);","downloadBlob(new Blob([XLSX.write(wb,{type:'array',bookType:'xlsx'})]),filename);");
+const legacyButton=s.match(/^        <button id="btnOpenRoomModal"[^>]*>[^<]*<\/button>\n/m);
+assert(legacyButton,"Expected the legacy sharing button in the pinned reader");
+once(legacyButton[0],'');
+once(`      document.getElementById('btnOpenRoomModal').addEventListener('click', () => {
+        document.getElementById('roomModal').classList.remove('hidden');
+      });
+`,'');
+assert.doesNotMatch(s,/btnOpenRoomModal/);
+assert.match(s,/<button id="btnOpenImportModal"/);
+assert.match(s,/tanaNativeRead/);
 for(const m of s.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g))if(m[1].trim())new(require('node:vm').Script)(m[1]);
 const core=s.match(/<script id="departmentCore">([\s\S]*?)<\/script>/)[1];
 const m=eval(core+'\ncore');

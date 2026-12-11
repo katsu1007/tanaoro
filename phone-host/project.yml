@@ -21,8 +21,8 @@ targets:
       path: GeneratedInfo.plist
       properties:
         CFBundleDisplayName: 棚卸し 統合版
-        CFBundleShortVersionString: '1.2.0'
-        CFBundleVersion: '3'
+        CFBundleShortVersionString: '1.2.1'
+        CFBundleVersion: '4'
         NSCameraUsageDescription: 棚卸しの商品QRを読み取るために使います
         NSLocalNetworkUsageDescription: 同じ専用Wi-Fiで棚卸しを共有するために使います
         NSAppTransportSecurity:
@@ -37,5 +37,5 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: jp.tanaoro.unifiedtrial
         TARGETED_DEVICE_FAMILY: '1'
-        MARKETING_VERSION: '1.2.0'
-        CURRENT_PROJECT_VERSION: '3'
+        MARKETING_VERSION: '1.2.1'
+        CURRENT_PROJECT_VERSION: '4'
