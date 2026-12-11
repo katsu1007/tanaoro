@@ -33,3 +33,11 @@ precondition(resource.status==200 && resource.data==decoderResource && resource.
 let forged = HTTPMessage(method:"GET",path:"/api",headers:["host":"127.0.0.1:8765","origin":"http://example.org","x-tana-code":b],body:Data())
 precondition(store.handle(forged,page:page).status==403)
 print("PASS: offline QR script served locally, cross-origin request rejected")
+
+precondition(restored.reviewCSV()==nil)
+let ready = #"{"rev":1,"qty":[3,0,0],"done":true}"#
+precondition(api(restored,a,ready).status == 200)
+let csv = restored.reviewCSV()
+precondition(csv?.contains("TANAORO-DEMO-001,3,5,8") == true)
+precondition(csv?.contains("TANAORO-DEMO-003,0,0,0") == true)
+print("PASS review CSV waits for both participants, permits recorded zero, uses shared totals")
