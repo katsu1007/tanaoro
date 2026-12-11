@@ -10,7 +10,7 @@ struct Record: Codable, Equatable {
     var qty: [Int?] = []
     var done = false
     func isValid(count: Int) -> Bool {
-        rev >= 0 && rev < 100000 && qty.count == count && qty.allSatisfy { n in n.map { (0...9999).contains($0) } ?? true }
+        rev >= 0 && rev < 100000 && qty.count == count && qty.allSatisfy { n in n.map { (0...999999999).contains($0) } ?? true }
     }
 }
 struct Session: Codable {

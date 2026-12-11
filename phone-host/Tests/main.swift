@@ -97,7 +97,7 @@ func body(_ r:Record)->String {String(decoding:try! JSONEncoder().encode(r),as:U
 precondition(api(freshStock,codeB,body(bad)).status==400)
 precondition(api(freshStock,codeB,body(first)).status==200)
 precondition(api(freshStock,codeB,body(first)).status==200)
-var guestC=first;guestC.qty[0]=4
+var guestC=first;guestC.qty[0]=4;guestC.qty[3]=15000
 precondition(api(freshStock,codeC,body(guestC)).status==200)
 precondition(freshStock.reviewCSV()==nil)
 let pruned=try freshStock.removeUnusedInvites()
@@ -110,6 +110,7 @@ precondition(report.contains(",8,10,2,自部署 実数,0,6,4"))
 precondition(report.contains(",8,8,0,別部署 帳簿値,,,"))
 precondition(report.contains(",8,,,入力済み・変更なし,,,"))
 precondition(report.contains(",8,0,-8,自部署 実数,0,,"))
+precondition(report.contains(",8,15000,14992,自部署 実数,0,,15000"))
 let next=try after.importStock(Data(fixture("B",12).utf8))
 precondition(next[0] != codeA && after.session.stock?[1].scope==2 && after.session.stock?[1].book==12)
 precondition(after.session.people[0].qty[0]==nil && after.reviewCSV()==nil)

@@ -31,7 +31,7 @@ function showItems(){
  $('resultCount').textContent=selected.length+'件中 '+shown.length+'件';
  $('more').hidden=shown.length>=selected.length;
  const me=queue.at(-1)??state?.people[state.who];
- $('items').innerHTML=shown.map(({i})=>'<section><strong id="label'+i+'"></strong><div class="small" id="barcode'+i+'"></div><div id="scope'+i+'" hidden></div><div id="count'+i+'" hidden><label for="qty'+i+'">自分が数えた数</label><input id="qty'+i+'" type="number" inputmode="numeric" min="0" max="9999"><button disabled id="save'+i+'">数量を記録</button><div>みんなの合計 <output id="total'+i+'">—</output></div></div></section>').join('');
+ $('items').innerHTML=shown.map(({i})=>'<section><strong id="label'+i+'"></strong><div class="small" id="barcode'+i+'"></div><div id="scope'+i+'" hidden></div><div id="count'+i+'" hidden><label for="qty'+i+'">自分が数えた数</label><input id="qty'+i+'" type="number" inputmode="numeric" min="0" max="999999999"><button disabled id="save'+i+'">数量を記録</button><div>みんなの合計 <output id="total'+i+'">—</output></div></div></section>').join('');
  for(const {p,i} of shown){
   $('label'+i).textContent=p.label||p.code;$('barcode'+i).textContent=p.code;
   const cfg=$('scope'+i), field=$('qty'+i), scope=p.scope;
@@ -112,7 +112,7 @@ function submit(i){
  if(i===null){op.done=!me.done}
  else{
   const input=$('qty'+i),n=input.valueAsNumber;
-  if(input.value===''||!Number.isInteger(n)||n<0||n>9999){say('0〜9999を入力してな');return}
+  if(input.value===''||!Number.isInteger(n)||n<0||n>999999999){say('0〜999,999,999を入力してな');return}
   op.qty[i]=n;op.done=false;
  }
  if(queue.length>=300){say('送信待ちが300件。先に接続してな');return}
