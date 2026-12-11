@@ -67,11 +67,11 @@ let stockPath=FileManager.default.temporaryDirectory.appendingPathComponent(UUID
 defer { try? FileManager.default.removeItem(at:stockPath) }
 let freshStock=try HostStore(file:stockPath)
 func fixture(_ run:String, _ book:Int) -> String {
-    var rows=[StockCSV.headings.joined(separator:",")]
+    var rows=[(StockCSV.headings+["更新日時","更新日時"]).joined(separator:",")]
     for i in 1...501 {
         let name=i==1 ? "\"テスト,品\"" : "品目\(i)"
         let barcode=String(format:"%013d",i)
-        let values=[run,String(i),"01",barcode,"","","1","棚","\(name)",String(book),i==3 ? "0":"", ""]
+        let values=[run,String(i),"01",barcode,"","","1","棚","\(name)",String(book),i==3 ? "0":"", "", "", ""]
         rows.append(values.joined(separator:","))
     }
     return rows.joined(separator:"\r\n")+"\r\n"
@@ -97,8 +97,8 @@ func body(_ r:Record)->String {String(decoding:try! JSONEncoder().encode(r),as:U
 precondition(api(freshStock,codeB,body(bad)).status==400)
 precondition(api(freshStock,codeB,body(first)).status==200)
 precondition(api(freshStock,codeB,body(first)).status==200)
-var c=first;c.qty[0]=4
-precondition(api(freshStock,codeC,body(c)).status==200)
+var guestC=first;guestC.qty[0]=4
+precondition(api(freshStock,codeC,body(guestC)).status==200)
 precondition(freshStock.reviewCSV()==nil)
 let pruned=try freshStock.removeUnusedInvites()
 precondition(pruned==[codeA,codeB,codeC] && api(freshStock,codeD).status==401)

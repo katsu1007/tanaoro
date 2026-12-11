@@ -60,7 +60,7 @@ enum StockCSV {
         let table=try fields(text)
         guard let raw=table.first,(2...limit+1).contains(table.count) else {throw StockError.bad("棚卸明細がありません（上限2,000件）")}
         let header=raw.map{$0.trimmingCharacters(in:.whitespacesAndNewlines).precomposedStringWithCompatibilityMapping}
-        guard Set(header).count==header.count,headings.allSatisfy(header.contains) else {
+        guard headings.allSatisfy({name in header.filter{$0==name}.count==1}) else {
             throw StockError.bad("在庫スイートの棚卸明細CSVを選んでください。品目台帳CSVだけでは使えません")
         }
         var ids=Set<String>(), kind=Set<String>(), codes=Set<String>(), session=Set<String>(), warehouses=Set<String>()
