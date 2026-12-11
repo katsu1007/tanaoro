@@ -1,0 +1,21 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),path=require('node:path');
+const html=fs.readFileSync(path.join(__dirname,'../web/index.html'),'utf8');
+const script=html.match(/<script>([\s\S]+)<\/script>/)[1];
+async function client(native){
+ const els=new Map(),messages=[],get=id=>{if(!els.has(id))els.set(id,{});return els.get(id)};
+ const handlers=native?{tanaHostQR:{},tanaHostExport:{postMessage:x=>messages.push(x)}}:null;
+ await (async()=> {
+ let webKit=native?{messageHandlers:handlers}:undefined;
+ const w={webkit:webKit};
+ vm.runInNewContext(script,{window:w,document:{getElementById:get},localStorage:{getItem(){},setItem(){}},sessionStorage:{getItem(){},setItem(){}},setInterval(){},addEventListener(){},setTimeout,clearTimeout,AbortController,
+ fetch:async()=>({status:200,ok:true,json:async()=>({who:0,people:[{rev:1,done:true,qty:[3,null,0]},{rev:1,done:true,qty:[null,5,0]}],totals:[3,5,0]})})});
+ if(native){assert.equal(typeof w.tanaJoinHost,'function');await w.tanaJoinHost('12345678')}
+ else{get('code').value='12345678';await get('join').onsubmit({preventDefault(){}})}
+ })();
+ assert.equal(get('nativeQR').hidden,!native);
+ assert.equal(get('photoQR').hidden,native);
+ assert.equal(get('chooseQR').hidden,native);
+ assert.equal(get('exportCSV').hidden,!native);
+ if(native){assert.equal(get('exportCSV').disabled,false);get('exportCSV').onclick();assert.deepEqual(messages,['export'])}
+}
+(async()=>{await client(true);await client(false);console.log('PASS local host auto-join, browser camera/photo, host-only export')})().catch(e=>{console.error(e);process.exitCode=1})
