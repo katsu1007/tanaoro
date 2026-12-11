@@ -35,6 +35,12 @@ final class LocalHost {
             self.clients.removeAll()
         }
     }
+    func exportReview(_ completion:@escaping(String?)->Void) {
+        queue.async {
+            let csv=self.store.reviewCSV()
+            DispatchQueue.main.async { completion(csv) }
+        }
+    }
     private func listenIfNeeded() {
         guard desired, listener == nil else { return }
         do {
@@ -127,7 +133,7 @@ func wifiIPv4() -> String? {
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate {
     var window:UIWindow?
-    private let vc = HostView()
+    private let vc = UnifiedRootView()
     func application(_ application:UIApplication,didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey:Any]?=nil)->Bool {
         let w=UIWindow(frame:UIScreen.main.bounds);w.rootViewController=vc;w.makeKeyAndVisible();window=w;return true
     }
@@ -139,6 +145,7 @@ final class HostView:UIViewController,WKNavigationDelegate,WKScriptMessageHandle
     private lazy var web:WKWebView = {
         let config = WKWebViewConfiguration()
         config.userContentController.add(self,name:"tanaHostQR")
+        config.userContentController.add(self,name:"tanaHostExport")
         return WKWebView(frame:.zero,configuration:config)
     }()
     private let info = UILabel()
@@ -170,7 +177,7 @@ final class HostView:UIViewController,WKNavigationDelegate,WKScriptMessageHandle
         self.ready=ready;status.text=text
         if let codes=host?.codes {
             let address=wifiIPv4().map{"http://\($0):8765/"} ?? "Wi-Fiにつないでな"
-            info.text="共有先：\(address)\n自分 A：\(codes[0])　相手 B：\(codes[1])"
+            info.text="共有先：\(address)\n参加者の担当コード：\(codes[1])"
         }
         if ready && web.url == nil && !loading {loading=true;web.load(URLRequest(url:local))}
     }
@@ -189,9 +196,10 @@ final class HostView:UIViewController,WKNavigationDelegate,WKScriptMessageHandle
     }
     func userContentController(_ userContentController:WKUserContentController,didReceive message:WKScriptMessage) {
         let u=message.frameInfo.request.url
-        guard message.name=="tanaHostQR", message.frameInfo.isMainFrame,
-              (message.body as? String)=="scan", u?.scheme=="http", u?.host=="127.0.0.1",u?.port==8765,
+        guard message.frameInfo.isMainFrame,u?.scheme=="http",u?.host=="127.0.0.1",u?.port==8765,
               presentedViewController==nil else { return }
+        if message.name=="tanaHostExport", (message.body as? String)=="export" { saveReview();return }
+        guard message.name=="tanaHostQR",(message.body as? String)=="scan" else {return}
         let scanner=ScannerViewController()
         scanner.modalPresentationStyle = .fullScreen
         scanner.finished = { [weak self] code in
@@ -207,7 +215,22 @@ final class HostView:UIViewController,WKNavigationDelegate,WKScriptMessageHandle
         let u=action.request.url
         decisionHandler(u?.scheme=="http" && u?.host=="127.0.0.1" && u?.port==8765 ? .allow:.cancel)
     }
-    func webView(_ webView:WKWebView,didFinish navigation:WKNavigation!) { loading=false }
+    func webView(_ webView:WKWebView,didFinish navigation:WKNavigation!) {
+        loading=false
+        guard let code=host?.codes.first else {return}
+        webView.callAsyncJavaScript("return window.tanaJoinHost(code)",arguments:["code":code],in:nil,in:.page,completionHandler:nil)
+    }
+    private func saveReview() {
+        host?.exportReview { [weak self] csv in
+            guard let self else {return}
+            guard let csv else {self.status.text="未確認の品目か、未完了の担当があります";return}
+            do {
+                let file=FileManager.default.temporaryDirectory.appendingPathComponent("確認用_取込不可_棚卸し共有.csv")
+                try Data(csv.utf8).write(to:file,options:.atomic)
+                self.present(UIActivityViewController(activityItems:[file],applicationActivities:nil),animated:true)
+            } catch {self.status.text="確認用CSVを作れませんでした"}
+        }
+    }
     func webView(_ webView:WKWebView,didFailProvisionalNavigation navigation:WKNavigation!,withError error:Error) {
         loading=false
         status.text="親機画面を開けません。アプリを開き直してな"
