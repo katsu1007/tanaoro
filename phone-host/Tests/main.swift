@@ -25,3 +25,11 @@ let split=Data("PUT /api HTTP/1.1\r\nHost: localhost\r\nContent-Length: 2\r\n\r\
 precondition(try! HTTPMessage.parse(split) == nil)
 precondition(try! HTTPMessage.parse(split+Data("{}".utf8))?.body == Data("{}".utf8))
 print("PASS: role isolation, retries, recovery from persisted state, HTTP split reads")
+
+let decoderResource=Data("js fixture".utf8)
+let request = HTTPMessage(method:"GET",path:"/jsqr.js",headers:["host":"127.0.0.1:8765"],body:Data())
+let resource = store.handle(request,page:page,decoder:decoderResource)
+precondition(resource.status==200 && resource.data==decoderResource && resource.type.hasPrefix("application/javascript"))
+let forged = HTTPMessage(method:"GET",path:"/api",headers:["host":"127.0.0.1:8765","origin":"http://example.org","x-tana-code":b],body:Data())
+precondition(store.handle(forged,page:page).status==403)
+print("PASS: offline QR script served locally, cross-origin request rejected")
