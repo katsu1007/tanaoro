@@ -1,23 +1,31 @@
 <!doctype html><html lang="ja"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>棚卸し・同期の試し版</title>
 <style>
-body{margin:auto;padding:20px;max-width:520px;background:#f1f6f7;color:#132e35;font:17px system-ui,sans-serif}h1{font-size:25px}section{background:white;padding:18px;margin:12px 0;border-radius:14px}label{display:block}input,button{font:inherit;border-radius:9px;padding:11px;margin:8px 7px 0 0}input{max-width:110px;border:1px solid #52777e}button{background:#126267;color:white;border:0}button:disabled{opacity:.5}output{font-size:27px;font-weight:bold}.small{font-size:14px}
+[hidden]{display:none!important}body{margin:auto;padding:20px;max-width:520px;background:#f1f6f7;color:#132e35;font:17px system-ui,sans-serif}h1{font-size:25px}section{background:white;padding:18px;margin:12px 0;border-radius:14px}label{display:block}input,button{font:inherit;border-radius:9px;padding:11px;margin:8px 7px 0 0}input{max-width:110px;border:1px solid #52777e}button{background:#126267;color:white;border:0}button:disabled{opacity:.5}output{font-size:27px;font-weight:bold}.small{font-size:14px}
 </style>
-<h1>棚卸し・同期の試し版</h1><p class="small">架空データのみ｜QR・本番データ・IPAとの連携はなし</p>
+<h1>棚卸し・同期の試し版</h1><p class="small">架空データのみ｜本番データ・在庫スイートとの連携はなし</p>
 
 <section id="entry"><form id="join"><label for="code">PCに表示された8桁の担当コード</label><input id="code" type="text" inputmode="numeric" autocomplete="off" placeholder="8桁"><button>入る</button></form></section>
 <section><strong id="role">未接続</strong><p id="status" role="status">担当コードを入力してな</p><div>担当A：<span id="a">—</span> ／ 担当B：<span id="b">—</span></div>
 <button disabled id="done">完了にする</button></section>
+<section id="scanbox" hidden><strong>試験QRを読む</strong><div><button type="button" id="nativeQR" hidden>カメラでQRを読む</button><label id="photoQR" hidden>QRを1つ撮影<input id="captureQR" type="file" accept="image/*" capture="environment"></label></div><p class="small" id="scanStatus" role="status"></p></section>
 <div id="items"></div>
+<script src="/jsqr.js"></script>
 <script>
 const $=id=>document.getElementById(id);let key='',saved='';
 const labels=['見本ボルト','見本ナット','見本ワッシャー'];
+const qrCodes=['TANAORO-DEMO-001','TANAORO-DEMO-002','TANAORO-DEMO-003'];
 $('items').innerHTML=labels.map((label,i)=>'<section><strong>'+label+'</strong><label for="qty'+i+'">自分が数えた数</label><input id="qty'+i+'" type="number" inputmode="numeric" min="0" max="9999"><button disabled id="save'+i+'">数量を記録</button><div> A：<span id="a'+i+'">—</span> ／ B：<span id="b'+i+'">—</span></div>合計 <output id="total'+i+'">—</output></section>').join('');
 let state, queue=[], busy=false, blocked=false;const dirty=[false,false,false];
 
 const say=t=>{$('status').textContent=t};
 function persist(next){try{localStorage.setItem(saved,JSON.stringify(next));queue=next;return true}catch{blocked=true;say('端末に保存できへん。入力した画面を閉じずに確認してな');return false}}
 function render(){
+ const native=!!window.webkit?.messageHandlers?.tanaHostQR;
+ $('scanbox').hidden=!state || blocked;
+ $('nativeQR').hidden=!native;
+ $('photoQR').hidden=native;
+
  const me=queue.at(-1)??state?.people[state.who];
  $('entry').hidden=!!state;$('role').textContent=state?'あなたは担当 '+['A','B'][state.who]:'未接続';
  $('done').disabled=!me||blocked;
@@ -62,6 +70,33 @@ function submit(i){
  if(i!==null)dirty[i]=false;
  say(waiting());render();tick();
 }
+window.tanaHostRead=code=>{
+ const i=qrCodes.indexOf(String(code??'').trim());
+ if(!state||blocked){$('scanStatus').textContent='先に担当コードで入ってな';return false}
+ if(i<0){$('scanStatus').textContent='試験用QRではありません。数量は変えてへんで';return false}
+ $('scanStatus').textContent=labels[i]+' を読み取ったで。数量を入れて「数量を記録」';
+ const field=$('qty'+i);field.scrollIntoView({block:'center'});field.focus();
+ return true;
+};
+$('nativeQR').onclick=()=>window.webkit?.messageHandlers?.tanaHostQR?.postMessage('scan');
+$('captureQR').onchange=async e=>{
+ const file=e.target.files?.[0];e.target.value='';
+ if(!file)return;
+ if(typeof window.jsQR!=='function'){$('scanStatus').textContent='読み取り準備ができてへん。接続中にページを開き直してな';return}
+ if(!file.type.startsWith('image/')||file.size>16*1024*1024){$('scanStatus').textContent='16MB以下の写真を選んでな';return}
+ const objectURL=URL.createObjectURL(file);
+ try {
+  const image=new Image();
+  await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=reject;image.src=objectURL});
+  const w=image.naturalWidth,h=image.naturalHeight,scale=Math.min(1,1500/Math.max(w,h));
+  const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(image,0,0,canvas.width,canvas.height);
+  const pixels=ctx.getImageData(0,0,canvas.width,canvas.height);
+  const result=window.jsQR(pixels.data,pixels.width,pixels.height,{inversionAttempts:'attemptBoth'});
+  if(result)window.tanaHostRead(result.data);else $('scanStatus').textContent='読めへんかった。QRを1つだけ大きく撮ってな';
+ }catch{$('scanStatus').textContent='写真を読み込めへんかった。撮り直してな'}
+ finally{URL.revokeObjectURL(objectURL)}
+};
 labels.forEach((_,i)=>{$('qty'+i).oninput=()=>{dirty[i]=true};$('save'+i).onclick=()=>submit(i)});
 $('done').onclick=()=>submit(null);
 async function enter(code){
