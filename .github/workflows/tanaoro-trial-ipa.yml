@@ -1,0 +1,29 @@
+name: Build Tanaoro Trial IPA
+on:
+  push:
+    branches: [verify/tanaoro-ios-trial]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Build unsigned iPhone app
+        run: |
+          cd ios
+          xcodegen generate
+          xcodebuild -project Tanaoro.xcodeproj -target Tanaoro -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          test -f build/Release-iphoneos/Tanaoro.app/web/index.html
+          mkdir -p Payload
+          cp -R build/Release-iphoneos/Tanaoro.app Payload/
+          zip -qr ../Tanaoro-trial-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tanaoro-trial-unsigned
+          path: Tanaoro-trial-unsigned.ipa
+          if-no-files-found: error

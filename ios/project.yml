@@ -1,0 +1,27 @@
+name: Tanaoro
+options:
+  deploymentTarget:
+    iOS: '16.0'
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+targets:
+  Tanaoro:
+    type: application
+    platform: iOS
+    sources:
+    - Sources
+    - path: web
+      type: folder
+      buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: jp.tanaoro.trial
+        TARGETED_DEVICE_FAMILY: '1'
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: '棚卸し試し版'
+        INFOPLIST_KEY_NSCameraUsageDescription: '棚卸し用のQRコードを読み取ります'
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        MARKETING_VERSION: '1.0.0'
+        CURRENT_PROJECT_VERSION: '1'
