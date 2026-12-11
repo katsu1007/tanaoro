@@ -3,12 +3,12 @@
 <style>
 [hidden]{display:none!important}body{margin:auto;padding:20px;max-width:520px;background:#f1f6f7;color:#132e35;font:17px system-ui,sans-serif}h1{font-size:25px}section{background:white;padding:18px;margin:12px 0;border-radius:14px}label{display:block}input,button{font:inherit;border-radius:9px;padding:11px;margin:8px 7px 0 0}input{max-width:110px;border:1px solid #52777e}button{background:#126267;color:white;border:0}button:disabled{opacity:.5}output{font-size:27px;font-weight:bold}.small{font-size:14px}
 </style>
-<h1>棚卸し・同期の試し版</h1><p class="small">架空データのみ｜本番データ・在庫スイートとの連携はなし</p>
+<h1>みんなで棚卸し</h1><p class="small">架空データのみ｜本番データ・在庫スイートとの連携はなし</p>
 
-<section id="entry"><form id="join"><label for="code">PCに表示された8桁の担当コード</label><input id="code" type="text" inputmode="numeric" autocomplete="off" placeholder="8桁"><button>入る</button></form></section>
+<section id="entry"><form id="join"><label for="code">親機に表示された8桁の担当コード</label><input id="code" type="text" inputmode="numeric" autocomplete="off" placeholder="8桁"><button>入る</button></form></section>
 <section><strong id="role">未接続</strong><p id="status" role="status">担当コードを入力してな</p><div>担当A：<span id="a">—</span> ／ 担当B：<span id="b">—</span></div>
-<button disabled id="done">完了にする</button></section>
-<section id="scanbox" hidden><strong>試験QRを読む</strong><div><button type="button" id="nativeQR" hidden>カメラでQRを読む</button><label id="photoQR" hidden>QRを1つ撮影<input id="captureQR" type="file" accept="image/*" capture="environment"></label></div><p class="small" id="scanStatus" role="status"></p></section>
+<button disabled id="done">完了にする</button><button id="exportCSV" disabled hidden>確認用CSVを共有</button></section>
+<section id="scanbox" hidden><strong>試験QRを読む</strong><div><button type="button" id="nativeQR" hidden>カメラでQRを読む</button><button id="photoQR" type="button" hidden>QRを撮る</button><button id="chooseQR" type="button" hidden>写真を選ぶ</button><input hidden id="captureQR" type="file" accept="image/*" capture="environment"><input hidden id="selectPhoto" type="file" accept="image/*"></div><p class="small" id="scanStatus" role="status"></p></section>
 <div id="items"></div>
 <script src="/jsqr.js"></script>
 <script>
@@ -24,7 +24,10 @@ function render(){
  const native=!!window.webkit?.messageHandlers?.tanaHostQR;
  $('scanbox').hidden=!state || blocked;
  $('nativeQR').hidden=!native;
- $('photoQR').hidden=native;
+ $('photoQR').hidden=native;$('chooseQR').hidden=native;
+ const exporter=!!window.webkit?.messageHandlers?.tanaHostExport;
+ $('exportCSV').hidden=!exporter;
+ $('exportCSV').disabled=!state||blocked||queue.length>0||!state.people.every(p=>p.done)||!labels.every((_,i)=>state.people.some(p=>p.qty[i]!==null));
 
  const me=queue.at(-1)??state?.people[state.who];
  $('entry').hidden=!!state;$('role').textContent=state?'あなたは担当 '+['A','B'][state.who]:'未接続';
@@ -46,13 +49,13 @@ async function tick(){
   const headers={'X-Tana-Code':key},sent=queue[0];
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),4000);
   let r;try{r=await fetch('/api',sent?{method:'PUT',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(sent),signal:controller.signal}:{headers,signal:controller.signal})}finally{clearTimeout(timer)}
-  if(r.status===401){key='';state=null;try{sessionStorage.removeItem('tana-v2-code')}catch{};say(queue.length?'コードが合わへん。未送信は端末に残してるで':'コードが合わへん。PCに今出てる8桁を入れてな');return}
+  if(r.status===401){key='';state=null;try{sessionStorage.removeItem('tana-v2-code')}catch{};say(queue.length?'コードが合わへん。未送信は端末に残してるで':'コードが合わへん。親機に今出てる8桁を入れてな');return}
   if(r.status===409){blocked=true;state=await r.json();say('同じ担当の別画面で更新があり、同期を止めた。未送信の入力は端末に残してるで');return}
   if(r.status===403){blocked=true;say('接続先の確認ができへん。PCと同じURLで開いてな');return}
   if(!r.ok){say(queue.length?waiting():'接続エラー');return}
   state=await r.json();if(sent&&!persist(queue.slice(1)))return;
   say(waiting());
- }catch{say(queue.length?waiting():'未接続。PCとWi-Fiを確認')}
+ }catch{say(queue.length?waiting():'未接続。親機とWi-Fiを確認')}
  finally{busy=false;render()}
 }
 function submit(i){
@@ -79,7 +82,10 @@ window.tanaHostRead=code=>{
  return true;
 };
 $('nativeQR').onclick=()=>window.webkit?.messageHandlers?.tanaHostQR?.postMessage('scan');
-$('captureQR').onchange=async e=>{
+$('photoQR').onclick=()=>$('captureQR').click();
+$('chooseQR').onclick=()=>$('selectPhoto').click();
+$('exportCSV').onclick=()=>window.webkit?.messageHandlers?.tanaHostExport?.postMessage('export');
+$('captureQR').onchange=$('selectPhoto').onchange=async e=>{
  const file=e.target.files?.[0];e.target.value='';
  if(!file)return;
  if(typeof window.jsQR!=='function'){$('scanStatus').textContent='読み取り準備ができてへん。接続中にページを開き直してな';return}
@@ -102,12 +108,13 @@ $('done').onclick=()=>submit(null);
 async function enter(code){
  if(busy||state)return;
  code=String(code??'').normalize('NFKC').replace(/[\s-]/g,'');
- if(!/^[0-9]{8}$/.test(code)){say('PCに表示された8桁の数字を入れてな');return}
+ if(!/^[0-9]{8}$/.test(code)){say('親機に表示された8桁の数字を入れてな');return}
  key=code;saved='tana-offline-code-v2:'+key;queue=[];blocked=false;
  try{const cache=JSON.parse(localStorage.getItem(saved));queue=Array.isArray(cache)?cache:[]}catch{}
  try{sessionStorage.setItem('tana-v2-code',key)}catch{}
  say('担当を確認中…');return tick();
 }
+window.tanaJoinHost=code=>enter(code);
 $('join').onsubmit=e=>{e.preventDefault();return enter($('code').value)};
 render();try{const code=sessionStorage.getItem('tana-v2-code');if(code)enter(code)}catch{}
 setInterval(tick,650);addEventListener('online',tick);
