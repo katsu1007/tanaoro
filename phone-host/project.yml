@@ -17,7 +17,8 @@ targets:
     info:
       path: GeneratedInfo.plist
       properties:
-        CFBundleDisplayName: 棚卸し親機テスト
+        CFBundleDisplayName: 棚卸しQR同期テスト
+        NSCameraUsageDescription: 架空の商品QRを読み取るために使います
         NSLocalNetworkUsageDescription: 同じWi-Fiで棚卸しの架空データを共有するために使います
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
@@ -29,7 +30,7 @@ targets:
           - UIInterfaceOrientationPortrait
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: jp.tanaoro.hosttrial
+        PRODUCT_BUNDLE_IDENTIFIER: jp.tanaoro.hostqrtrial
         TARGETED_DEVICE_FAMILY: '1'
         MARKETING_VERSION: '1.0.0'
         CURRENT_PROJECT_VERSION: '1'
