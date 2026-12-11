@@ -9,6 +9,7 @@ final class LocalHost {
     let store: HostStore
     let codes: [String]
     let page: Data
+    let decoder: Data
     private let queue = DispatchQueue(label:"tana.iphone.host")
     private var listener: NWListener?
     private var clients: [ObjectIdentifier:NWConnection] = [:]
@@ -20,6 +21,8 @@ final class LocalHost {
         codes = store.session.codes
         guard let asset = Bundle.main.url(forResource:"index",withExtension:"html",subdirectory:"web") else { throw BadRequest.invalid }
         page = try Data(contentsOf:asset)
+        guard let decoderAsset = Bundle.main.url(forResource:"jsqr",withExtension:"js",subdirectory:"web") else { throw BadRequest.invalid }
+        decoder = try Data(contentsOf:decoderAsset)
     }
     func start() {
         queue.async { self.desired = true; self.listenIfNeeded() }
@@ -90,7 +93,7 @@ final class LocalHost {
             let next = data+(chunk ?? Data())
             do {
                 if let msg = try HTTPMessage.parse(next) {
-                    self.send(self.store.handle(msg,page:self.page),on:c)
+                    self.send(self.store.handle(msg,page:self.page,decoder:self.decoder),on:c)
                 } else if end { self.close(c) }
                 else { self.read(c,data:next) }
             } catch BadRequest.limit { self.send(HTTPReply(status:413),on:c) }
@@ -131,9 +134,13 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     func applicationDidBecomeActive(_ application:UIApplication) { vc.resume() }
     func applicationDidEnterBackground(_ application:UIApplication) { vc.pause() }
 }
-final class HostView:UIViewController,WKNavigationDelegate {
+final class HostView:UIViewController,WKNavigationDelegate,WKScriptMessageHandler {
     private var host:LocalHost?
-    private let web = WKWebView()
+    private lazy var web:WKWebView = {
+        let config = WKWebViewConfiguration()
+        config.userContentController.add(self,name:"tanaHostQR")
+        return WKWebView(frame:.zero,configuration:config)
+    }()
     private let info = UILabel()
     private let status = UILabel()
     private var ready = false
@@ -179,6 +186,22 @@ final class HostView:UIViewController,WKNavigationDelegate {
         guard let ip=wifiIPv4(),let code=host?.codes[1] else {status.text="先にWi-Fiにつないでな";return}
         UIPasteboard.general.string="http://\(ip):8765/\n担当Bコード：\(code)"
         status.text="共有先をコピーしました"
+    }
+    func userContentController(_ userContentController:WKUserContentController,didReceive message:WKScriptMessage) {
+        let u=message.frameInfo.request.url
+        guard message.name=="tanaHostQR", message.frameInfo.isMainFrame,
+              (message.body as? String)=="scan", u?.scheme=="http", u?.host=="127.0.0.1",u?.port==8765,
+              presentedViewController==nil else { return }
+        let scanner=ScannerViewController()
+        scanner.modalPresentationStyle = .fullScreen
+        scanner.finished = { [weak self] code in
+            guard let self else {return}
+            self.dismiss(animated:true) {
+                guard let code else {return}
+                self.web.callAsyncJavaScript("return window.tanaHostRead(code)",arguments:["code":code],in:nil,in:.page,completionHandler:nil)
+            }
+        }
+        present(scanner,animated:true)
     }
     func webView(_ webView:WKWebView,decidePolicyFor action:WKNavigationAction,decisionHandler:@escaping(WKNavigationActionPolicy)->Void) {
         let u=action.request.url
