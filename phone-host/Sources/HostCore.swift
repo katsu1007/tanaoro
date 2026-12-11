@@ -41,6 +41,7 @@ struct Snapshot: Codable {
     let products: [Product]
     let totals: [Int?]
     let locked: Bool
+    let scopeEditable: Bool
     let left: Int
     let exportable: Bool
     let stamp: String
@@ -140,11 +141,25 @@ final class HostStore {
         try save(next)
         return session.codes
     }
+    private var scopeEditable: Bool {
+        session.stock != nil && (!isLocked ||
+            (!session.joined.dropFirst().contains(true) && session.people.allSatisfy{$0.rev==0 && !$0.done}))
+    }
     func setScope(_ index:Int,_ scope:Int) throws {
-        guard !isLocked, var rows=session.stock,(index == -1 && scope == 2 || rows.indices.contains(index) && rows[index].scope != 3),(0...2).contains(scope) else {throw StockError.bad("この区分は変更できません")}
-        if index == -1 { for i in rows.indices where rows[i].scope==0 {rows[i].scope=2} }
-        else {rows[index].scope=scope}
+        guard scopeEditable,var rows=session.stock else {throw StockError.bad("参加または記録が始まったため、区分は変更できません")}
+        if index == -1 && scope == 2 && !isLocked {
+            for i in rows.indices where rows[i].scope==0 {rows[i].scope=2}
+        } else {
+            guard rows.indices.contains(index),rows[index].scope != 3,(0...2).contains(scope),!isLocked || scope != 0 else {
+                throw StockError.bad("この区分は変更できません")
+            }
+            rows[index].scope=scope
+        }
         var next=session;next.stock=rows
+        if isLocked {
+            guard rows.contains(where:{$0.scope==1}) else {throw StockError.bad("自部署は1件以上残してください")}
+            if index>=0 {var rules=next.remembered ?? [:];rules[rows[index].key]=scope;next.remembered=rules}
+        }
         try save(next)
     }
     func lockScopes() throws {
@@ -233,7 +248,7 @@ final class HostStore {
             i==who ? person : Record(rev:0,qty:[],done:person.done)
         }
         let left=countable.filter{sums[$0]==nil}.count
-        let data=try? JSONEncoder().encode(Snapshot(who:who,people:people,joined:session.joined,products:products,totals:sums,locked:isLocked,left:left,exportable:who==0 && complete,stamp:stamp))
+        let data=try? JSONEncoder().encode(Snapshot(who:who,people:people,joined:session.joined,products:products,totals:sums,locked:isLocked,scopeEditable:who==0 && scopeEditable,left:left,exportable:who==0 && complete,stamp:stamp))
         return data.map {HTTPReply(status:status,data:$0)} ?? HTTPReply(status:500)
     }
 }

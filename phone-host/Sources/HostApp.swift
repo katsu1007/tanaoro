@@ -3,6 +3,7 @@ import WebKit
 import Network
 import Darwin
 import UniformTypeIdentifiers
+import CoreImage
 
 private let hostPort: UInt16 = 8765
 
@@ -354,10 +355,10 @@ final class HostView:UIViewController,WKNavigationDelegate,WKScriptMessageHandle
     }
     private func shareInvite(_ i:Int) {
         guard let ip=sharingIP,ip==wifiIPv4(),codes.indices.contains(i),i>0 else { status.text="先にWi-Fiにつないでな";return }
-        let text="棚卸しに参加（\(name(i))）\nhttp://\(ip):8765/#\(codes[i])\n同じWi-Fiにつないで開いてな。"
-        let sheet=UIActivityViewController(activityItems:[text],applicationActivities:nil)
-        sheet.popoverPresentationController?.sourceView=invites
-        present(sheet,animated:true)
+        let inviteURL="http://\(ip):8765/#\(codes[i])"
+        let card=InviteCard(role:name(i),link:inviteURL)
+        card.modalPresentationStyle = .pageSheet
+        present(card,animated:true)
     }
     func userContentController(_ userContentController:WKUserContentController,didReceive message:WKScriptMessage) {
         let u=message.frameInfo.request.url
@@ -366,11 +367,23 @@ final class HostView:UIViewController,WKNavigationDelegate,WKScriptMessageHandle
         if message.name=="tanaStockScope" || message.name=="tanaStockStart" {
             let data=message.body as? [String:Int]
             if message.name=="tanaStockScope" && (data?["i"]==nil || data?["scope"]==nil) {return}
-            host?.configure(data?["i"],data?["scope"]){[weak self] error in
-                if let error{self?.alert(error)}
-                else if data==nil {self?.inventoryReady=true;self?.updateButtons()}
-                self?.web.evaluateJavaScript("window.tanaRefresh()",completionHandler:nil)
+            let commit={ [weak self] in
+                self?.host?.configure(data?["i"],data?["scope"]){[weak self] error in
+                    if let error{self?.alert(error)}
+                    else if data==nil {self?.inventoryReady=true;self?.updateButtons()}
+                    self?.web.evaluateJavaScript("window.tanaRefresh()",completionHandler:nil)
+                }
             }
+            // Use a native dialog. The embedded WebKit page has no JavaScript dialog delegate.
+            if data?["i"] == -1 || message.name=="tanaStockStart" {
+                let bulk=data?["i"] == -1
+                let question=bulk ? "未分類をまとめて別部署にしますか？" : "区分を確定して数え始めますか？"
+                let note=bulk ? "検索で隠れた品目も含め、現在未分類の品目だけが対象です。設定済みの品目は変更しません。" : "参加者が入るか、数量を記録するまでは確認画面から区分を修正できます。"
+                let panel=UIAlertController(title:question,message:note,preferredStyle:.alert)
+                panel.addAction(UIAlertAction(title:"キャンセル",style:.cancel))
+                panel.addAction(UIAlertAction(title:bulk ? "別部署にする" : "確定する",style:.default){_ in commit()})
+                present(panel,animated:true)
+            } else {commit()}
             return
         }
         if message.name=="tanaHostExport", (message.body as? String)=="export" { saveReview();return }
@@ -410,4 +423,71 @@ final class HostView:UIViewController,WKNavigationDelegate,WKScriptMessageHandle
         loading=false
         status.text="親機画面を開けません。アプリを開き直してな"
     }
+}
+
+
+private final class InviteCard:UIViewController {
+    private let role:String
+    private let link:String
+    private let copy=UIButton(type:.system)
+    init(role:String,link:String) {self.role=role;self.link=link;super.init(nibName:nil,bundle:nil)}
+    required init?(coder:NSCoder) {return nil}
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .systemBackground
+        let title=UILabel()
+        title.text="\(role)の招待"
+        title.font = .preferredFont(forTextStyle:.title2)
+        title.textAlignment = .center
+        let how=UILabel()
+        how.text="同じ専用Wi-Fiにつないで、カメラでQRを読んでください。"
+        how.font = .preferredFont(forTextStyle:.subheadline)
+        how.textAlignment = .center;how.numberOfLines=0
+        let qr=UIImageView()
+        qr.contentMode = .scaleAspectFit
+        qr.layer.magnificationFilter = .nearest
+        qr.accessibilityLabel="招待リンクのQRコード"
+        let paper=UIView()
+        paper.backgroundColor = .white
+        paper.addSubview(qr);qr.translatesAutoresizingMaskIntoConstraints=false
+        NSLayoutConstraint.activate([paper.widthAnchor.constraint(equalToConstant:228),paper.heightAnchor.constraint(equalToConstant:228),
+            qr.topAnchor.constraint(equalTo:paper.topAnchor,constant:17),qr.bottomAnchor.constraint(equalTo:paper.bottomAnchor,constant:-17),
+            qr.leadingAnchor.constraint(equalTo:paper.leadingAnchor,constant:17),qr.trailingAnchor.constraint(equalTo:paper.trailingAnchor,constant:-17)])
+        if let filter=CIFilter(name:"CIQRCodeGenerator") {
+            filter.setValue(Data(link.utf8),forKey:"inputMessage")
+            filter.setValue("M",forKey:"inputCorrectionLevel")
+            if let image=filter.outputImage?.transformed(by:CGAffineTransform(scaleX:8,y:8)),
+               let cg=CIContext().createCGImage(image,from:image.extent) {qr.image=UIImage(cgImage:cg)}
+        }
+        paper.isHidden=qr.image==nil
+        var config=UIButton.Configuration.filled();config.title="招待リンクをコピー";copy.configuration=config
+        copy.addTarget(self,action:#selector(copyLink),for:.touchUpInside)
+        let send=UIButton(type:.system);send.setTitle("招待リンクを送る",for:.normal);send.addTarget(self,action:#selector(sendLink),for:.touchUpInside)
+        let close=UIButton(type:.system);close.setTitle("閉じる",for:.normal);close.addTarget(self,action:#selector(closeCard),for:.touchUpInside)
+        let scroll=UIScrollView();scroll.translatesAutoresizingMaskIntoConstraints=false;view.addSubview(scroll)
+        let g=view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([scroll.topAnchor.constraint(equalTo:g.topAnchor),scroll.bottomAnchor.constraint(equalTo:g.bottomAnchor),scroll.leadingAnchor.constraint(equalTo:g.leadingAnchor),scroll.trailingAnchor.constraint(equalTo:g.trailingAnchor)])
+        let stack=UIStackView(arrangedSubviews:[title,how,paper,copy,send,close])
+        stack.axis = .vertical;stack.alignment = .center;stack.spacing=13
+        stack.translatesAutoresizingMaskIntoConstraints=false;scroll.addSubview(stack)
+        let content=scroll.contentLayoutGuide
+        NSLayoutConstraint.activate([stack.topAnchor.constraint(equalTo:content.topAnchor,constant:22),
+            stack.bottomAnchor.constraint(equalTo:content.bottomAnchor,constant:-22),
+            stack.leadingAnchor.constraint(equalTo:content.leadingAnchor,constant:18),
+            stack.trailingAnchor.constraint(equalTo:content.trailingAnchor,constant:-18),
+            stack.widthAnchor.constraint(equalTo:scroll.frameLayoutGuide.widthAnchor,constant:-36),
+            how.widthAnchor.constraint(equalTo:stack.widthAnchor)])
+    }
+    @objc private func copyLink() {
+        UIPasteboard.general.setItems([["public.utf8-plain-text":link]],options:[.localOnly:true,.expirationDate:Date().addingTimeInterval(8*3600)])
+        copy.configuration?.title="リンクをコピーしました"
+    }
+    @objc private func sendLink(_ sender:UIButton) {
+        guard let url=URL(string:link) else{return}
+        let sheet=UIActivityViewController(activityItems:[url],applicationActivities:nil)
+        sheet.popoverPresentationController?.sourceView=sender
+        present(sheet,animated:true)
+    }
+    @objc private func closeCard(){dismiss(animated:true)}
 }

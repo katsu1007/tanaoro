@@ -84,13 +84,22 @@ let codeA=try freshStock.importStock(Data(src.utf8))[0]
 try freshStock.setScope(1,2)
 for i in loaded.indices where i != 1 && i != 2 { try freshStock.setScope(i,1) }
 try freshStock.lockScopes()
+let ownerCanEdit=try JSONDecoder().decode(Snapshot.self,from:api(freshStock,codeA).data)
+precondition(ownerCanEdit.scopeEditable)
+try freshStock.setScope(1,1)
+precondition(freshStock.session.stock?[1].scope==1)
+try freshStock.setScope(1,2)
 let codeB=try freshStock.addParticipant()[1]
 let codeC=try freshStock.addParticipant()[2]
 let codeD=try freshStock.addParticipant()[3]
 let snapB=try JSONDecoder().decode(Snapshot.self,from:api(freshStock,codeB).data)
 precondition(snapB.products[0].code=="0000000000001" && snapB.products[1].code.isEmpty)
 precondition(snapB.products[2].code.isEmpty && snapB.people[0].qty.isEmpty && snapB.totals[0]==nil)
-precondition(snapB.left==499 && !snapB.exportable)
+precondition(snapB.left==499 && !snapB.exportable && !snapB.scopeEditable)
+do {try freshStock.setScope(1,1);preconditionFailure("edited established shared count scope")} catch StockError.bad(_) {}
+precondition(freshStock.session.stock?[1].scope==2)
+print("PASS owner can review and edit before guest join, scope is protected afterward")
+
 let first=Record(rev:1,qty:loaded.indices.map{$0==0 ? 6:nil},done:true)
 var bad=first;bad.qty[1]=9
 func body(_ r:Record)->String {String(decoding:try! JSONEncoder().encode(r),as:UTF8.self)}

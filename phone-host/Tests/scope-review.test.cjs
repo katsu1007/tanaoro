@@ -3,22 +3,33 @@ const html=fs.readFileSync(process.argv[2]||path.join(__dirname,'../web/index.ht
 const els=new Map(),get=id=>{if(!els.has(id))els.set(id,{});return els.get(id)};
 const messages=[],window={webkit:{messageHandlers:{tanaHostQR:{},tanaStockScope:{postMessage:x=>messages.push(x)}}}};
 const stock=[{code:'01',label:'Own',scope:1},{code:'02',label:'Other',scope:2},{code:'03',label:'Unassigned',scope:0},{code:'04',label:'Already recorded',scope:3}];
-const state={products:stock,stamp:'a',who:0,people:[{qty:[null,null,null,null],rev:0}],joined:[true],totals:[null,null,null,null],locked:false};
-vm.runInNewContext(html.match(/<script>([\s\S]+)<\/script>/)[1],{window,document:{getElementById:get},localStorage:{getItem(){},setItem(){}},sessionStorage:{getItem(){},setItem(){}},fetch:async()=>({ok:true,status:200,json:async()=>state}),confirm:()=>true,setTimeout,clearTimeout,AbortController,setInterval(){},addEventListener(){}});
+const state={products:stock,stamp:'a',who:0,people:[{qty:[null,null,null,null],rev:0}],joined:[true],totals:[null,null,null,null],locked:false,scopeEditable:true};
+vm.runInNewContext(html.match(/<script>([\s\S]+)<\/script>/)[1],{window,document:{getElementById:get},localStorage:{getItem(){},setItem(){}},sessionStorage:{getItem(){},setItem(){}},fetch:async()=>({ok:true,status:200,json:async()=>state}),confirm:()=>{throw new Error('WKWebView may suppress browser dialogs')},setTimeout,clearTimeout,AbortController,setInterval(){},addEventListener(){}});
 (async()=>{
  await window.tanaJoinHost('12345678123456781234567812345678');
  assert.match(get('scopeStatus').textContent??'',/未分類：1件/);
  assert.match(get('scopeBreakdown').textContent??'',/自部署 1件.*別部署 1件.*入力済み 1件/);
  assert.equal(get('startCount').disabled,true);
+ get('ownScope').onclick();
+ assert.match(get('items').innerHTML,/label0/);
+ assert.doesNotMatch(get('items').innerHTML,/label1|label2|label3/);
+ get('otherScope').onclick();
+ assert.match(get('items').innerHTML,/label1/);
  get('onlyUnclassified').onclick();
  assert.match(get('items').innerHTML,/label2/);
  assert.doesNotMatch(get('items').innerHTML,/label0|label1|label3/);
  get('bulkOther').onclick();
- assert.equal(JSON.stringify(messages),'[{"i":-1,"scope":2}]');
+ assert.equal(JSON.stringify(messages),'[{"i":-1,"scope":2,"count":1}]');
  state.products=stock.map(p=>p.scope===0?{...p,scope:2}:p);
  state.stamp='b';await window.tanaRefresh();
  assert.match(get('scopeStatus').textContent??'',/区分チェック完了.*未分類0件/);
  assert.equal(get('bulkOther').disabled,true);assert.equal(get('startCount').disabled,false);
- get('onlyUnclassified').onclick();assert.match(get('items').innerHTML,/label0/);
+ state.locked=true;state.stamp='c';await window.tanaRefresh();
+ assert.equal(get('scopeBox').hidden,false);
+ get('ownScope').onclick();assert.equal(typeof get('pick0').onchange,'function');
+ state.scopeEditable=false;state.stamp='d';await window.tanaRefresh();
+ get('ownScope').onclick();assert.equal(get('scope0').textContent,'自部署');
+ assert.match(get('scopePermission').textContent,/閲覧のみ/);
+
  console.log('PASS scope breakdown, unclassified filter, safe bulk assignment and ready state');
 })().catch(e=>{console.error(e);process.exitCode=1});
