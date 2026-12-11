@@ -21,6 +21,8 @@ targets:
       path: GeneratedInfo.plist
       properties:
         CFBundleDisplayName: 棚卸し 統合版
+        CFBundleShortVersionString: '1.1.0'
+        CFBundleVersion: '2'
         NSCameraUsageDescription: 架空の商品QRを読み取るために使います
         NSLocalNetworkUsageDescription: 同じWi-Fiで棚卸しの架空データを共有するために使います
         NSAppTransportSecurity:
