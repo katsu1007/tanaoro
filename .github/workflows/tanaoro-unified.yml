@@ -46,6 +46,8 @@ jobs:
           echo "b5299b37917a1fe7a8cab9dd5cc6b8accf82663add80abe5bf7761a921cc6602  /tmp/tana-jsqr.tgz" | shasum -a 256 -c -
           tar -xOf /tmp/tana-jsqr.tgz package/dist/jsQR.js > phone-host/web/jsqr.js
           tar -xOf /tmp/tana-jsqr.tgz package/LICENSE > phone-host/web/jsqr-LICENSE.txt
+      - name: Verify guest photo QR through the bundled decoder
+        run: node phone-host/Tests/guest-flow.test.cjs
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Build separate iPhone host trial
