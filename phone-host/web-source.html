@@ -1,0 +1,367 @@
+<!doctype html><html lang="ja"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>棚卸し・同期の試し版</title>
+<style>
+[hidden]{display:none!important}body{margin:auto;padding:20px;max-width:520px;background:#f1f6f7;color:#132e35;font:17px system-ui,sans-serif}h1{font-size:25px}section{background:white;padding:18px;margin:12px 0;border-radius:14px}label{display:block}input,button{font:inherit;border-radius:9px;padding:11px;margin:8px 7px 0 0}input{max-width:110px;border:1px solid #52777e}button{background:#126267;color:white;border:0}button:disabled{opacity:.5}output{font-size:27px;font-weight:bold}.small{font-size:14px}
+
+body.guest{padding:0 13px 18px;background:#eff3f8;color:#0f172a}
+body.guest h1{background:#101b30;color:white;margin:0 -13px;padding:15px 17px;font-size:22px}
+body.guest #intro{display:none}
+body.guest section{padding:13px;border-radius:15px;box-shadow:0 1px 2px #0f172a15}
+body.guest #statusbox{padding:10px 13px;display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+body.guest #statusbox p{margin:0;font-size:14px;color:#384b63;overflow-wrap:anywhere}
+body.guest #rosterDetails{display:none}
+#rosterDetails{margin:7px 0;font-size:14px}#rosterDetails summary{cursor:pointer;color:#425776}#roster{padding-top:5px;font-size:13px;line-height:1.4}
+body.guest #scanbox{background:#111d31;color:white;margin-bottom:10px}
+body.guest #scanbox button{padding:13px 15px;margin:0 6px 5px 0;min-height:47px;font-weight:700}
+body.guest #guestLiveQR{background:#02ad7b;color:#07231d}
+body.guest #guestSaveNext{background:#0a6e5a;color:white;width:100%;font-weight:700}
+body.guest .quick button{background:#e3ebf2;color:#13273f;padding:8px 14px}
+body.guest .guestTotals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-gap:6px}
+body.guest .guestTotals div{background:#edf2f7;border:1px solid #d6e0eb;padding:8px;border-radius:9px;overflow-wrap:anywhere}
+body.guest .guestTotals div:nth-child(2){background:#e9fbf4;border-color:#9cddc8;color:#086247}
+body.guest .guestTotals small{display:block;font-size:12px;color:#3d5069}
+body.guest #guestFilters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-gap:6px}
+body.guest #guestFilters button{margin:0;padding:7px 3px;background:#eaf0f6;color:#20334e;font-size:12px;min-height:46px}
+body.guest #guestFilters button[aria-pressed=true]{background:#172a42;color:white}
+body.guest #guestFilters strong{display:block;font-size:17px}
+body.guest #guestResults button{background:#fff;padding:9px 2px;border-radius:0;border-bottom:1px solid #e4eaf2;margin:0}
+body.guest #guestResults .guestRow{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-gap:8px;align-items:center}
+body.guest #guestResults .guestRow small{display:block;color:#435970;font-size:12px}
+body.guest #guestResults .guestRow strong{font-size:15px;font-weight:700}
+body.guest #guestResults .guestRowValues{font-size:12px;color:#344b64;text-align:right}
+body.guest .guestTotals strong{display:block;font-size:20px}
+body.guest #scanStatus{margin:7px 0 1px;color:#e9f3ff;overflow-wrap:anywhere}
+body.guest #guestQuery{box-sizing:border-box;width:100%;max-width:none;margin:5px 0 0;padding:11px;border-color:#8999ae}
+body.guest #guestCard{border:2px solid #16a67a;min-height:100px}
+body.guest #guestCard.empty{border-color:#cbd5e1}
+body.guest #guestProduct{font-size:21px;margin:2px 0 6px;overflow-wrap:anywhere}
+body.guest #guestHint,body.guest #guestCode{margin:4px 0;color:#445670}
+body.guest #guestEntry{margin-top:12px}
+body.guest #guestQty{width:125px;max-width:42%;padding:11px;font-size:20px}
+body.guest #guestSave{background:#077359;font-weight:700;min-height:48px}
+body.guest #guestResults{margin-top:8px}
+body.guest #guestResults button{display:block;box-sizing:border-box;width:100%;text-align:left;color:#17263b;overflow-wrap:anywhere}
+body.guest #guestDone{width:100%;min-height:46px;background:#123653}
+</style>
+<h1>みんなで棚卸し</h1><p id="intro" class="small">iPhoneを親機に、同じ専用Wi-Fiで共同棚卸し</p>
+
+<section id="entry"><strong>招待QRから参加</strong><p>親機に表示された担当者用の招待QRを、端末のカメラで読み取って開いてください。</p></section>
+<section id="statusbox"><strong id="role">未接続</strong><p id="status" role="status">担当者ごとの招待QRから開いてな</p><details id="rosterDetails" hidden><summary id="rosterSummary">担当者</summary><div id="roster" style="white-space:pre-line"></div></details>
+<button disabled id="done">完了にする</button><button id="exportCSV" disabled hidden>確認用CSVを共有</button></section>
+<section id="scanbox" hidden><div><button type="button" id="nativeQR" hidden>カメラでQRを読む</button><button id="guestLiveQR" type="button" hidden>📷 商品QRをスキャン</button></div><p class="small" id="scanStatus" role="status"></p></section>
+<div id="guestWork" hidden>
+<section><form id="guestSearch"><label for="guestQuery">品名・品番・バーコードで探す</label><input id="guestQuery" type="search" autocomplete="off" placeholder="商品名かバーコードを入力"></form></section>
+<section id="guestCard" class="empty">
+  <h2 id="guestProduct">商品を選んでください</h2><p id="guestCode" class="small"></p><p id="guestHint" class="small">商品QRをスキャンするか、品名で探してください。</p>
+  <div id="guestAmount" hidden><div class="guestTotals"><div><small>現状在庫（帳簿）</small><strong id="guestBook"></strong></div><div><small>実棚合計（全員）</small><strong id="guestTotal"></strong></div><div><small>差異（同期済み）</small><strong id="guestVariance"></strong></div></div><form id="guestEntry"><label for="guestQty">自分が数えた数</label><input id="guestQty" type="number" inputmode="numeric" min="0" max="999999999"><button id="guestSave">数量を記録</button><div class="quick"><button id="minusOne" type="button">−1</button><button id="plusOne" type="button">+1</button><button id="plusFive" type="button">+5</button><button id="plusTen" type="button">+10</button></div><button id="guestSaveNext" type="button" hidden>記録して次のQR</button></form></div>
+</section>
+<section id="guestList">
+<div id="guestFilters"><button id="g-all" type="button" aria-pressed="true">全品目<strong id="guestItemCount"></strong></button><button id="g-match" type="button" aria-pressed="false">一致OK<strong id="guestMatchCount"></strong></button><button id="g-diff" type="button" aria-pressed="false">差異あり<strong id="guestDiffCount"></strong></button><button id="g-open" type="button" aria-pressed="false">未カウント<strong id="guestOpenCount"></strong></button></div>
+<div id="guestResults"></div><button id="guestMore" type="button" hidden>さらに表示</button></section>
+<button id="guestDone" type="button">自分の作業を完了</button>
+</div>
+<section id="empty" hidden>親機で棚卸明細CSVを開いてください。</section>
+<section id="scopeBox" hidden><strong>部署区分の確認</strong><p id="scopePermission" class="small"></p><p class="small">自部署は実際に数えます。別部署は今回の帳簿値を使い、入力済みの品目は触りません。</p><p id="scopeStatus" role="status" style="font-weight:700"></p><p id="scopeBreakdown" class="small"></p><button id="ownScope" type="button" aria-pressed="false">自部署だけ</button><button id="otherScope" type="button" aria-pressed="false">別部署だけ</button><button id="onlyUnclassified" type="button" aria-pressed="false">未分類だけ表示</button><button id="bulkOther" type="button">未分類をまとめて別部署にする</button><button id="startCount" type="button">区分を確定して数え始める</button></section>
+<section id="searchBox" hidden><label for="query">品名・品番・バーコードで探す</label><input id="query" type="search" style="max-width:95%;width:94%" placeholder="品目を検索"><p id="resultCount" class="small"></p><button id="more" type="button" hidden>さらに表示</button></section>
+<div id="items"></div>
+
+<script>
+const $=id=>document.getElementById(id);let key='',saved='';
+let products=[],dirty=[],state,queue=[],busy=false,blocked=false,visibleLimit=40,pinned=null,scopeFilter=null;
+const role=i=>'担当'+String.fromCharCode(65+i);
+const activeProducts=()=>products.some(p=>p.code!=='');
+const native=!!window.webkit?.messageHandlers?.tanaHostQR;
+const cameraURL='https://shelf-live-qr-7f3a.chummycupcake256.chatgpt.site/';
+const cameraOrigin='https://shelf-live-qr-7f3a.chummycupcake256.chatgpt.site';
+const hasGuestCamera=()=>!native;
+const ticketStore=ticket=>'tana-web-camera:'+ticket;
+let scanWindow=null,scanTicket=null;
+function openGuestCamera(){
+ if(native||!state?.locked||!key)return;
+ const hint=$('scanStatus');
+ try{
+  if(scanTicket){try{localStorage.removeItem(ticketStore(scanTicket));scanWindow?.close()}catch{}}
+  const bytes=crypto.getRandomValues(new Uint8Array(16));
+  const ticket=Array.from(bytes,n=>n.toString(16).padStart(2,'0')).join('');
+  localStorage.setItem(ticketStore(ticket),JSON.stringify({key,expires:Date.now()+180000}));
+  setTimeout(()=>{try{localStorage.removeItem(ticketStore(ticket))}catch{}},185000);
+  scanTicket=ticket;
+  const url=cameraURL+'#'+new URLSearchParams({host:window.location.origin,ticket});
+  hint.textContent='カメラが開きます。商品ラベルを緑の枠に入れてください。';
+  scanWindow=window.open(url,'tanaoro-live-'+ticket);
+  if(!scanWindow)window.location.assign(url);
+ }catch{hint.textContent='カメラを開けません。品名検索で商品を選んでください。';}
+}
+addEventListener('message',e=>{
+ if(e.origin!==cameraOrigin || !scanWindow || e.source!==scanWindow || !scanTicket || e.data?.ticket!==scanTicket)return;
+ const ticket=scanTicket;
+ if(e.data.type==='tanaoro-scan-cancel'){
+  scanTicket=null;scanWindow=null;try{localStorage.removeItem(ticketStore(ticket))}catch{}
+  return;
+ }
+ if(e.data.type!=='tanaoro-scan'||typeof e.data.code!=='string'||!e.data.code.length||e.data.code.length>128)return;
+ scanTicket=null;
+ const from=scanWindow;scanWindow=null;
+ try{from.postMessage({type:'tanaoro-scan-ack',ticket},cameraOrigin)}catch{}
+ window.tanaHostRead(e.data.code);
+});
+const post=(name,value)=>window.webkit?.messageHandlers?.[name]?.postMessage(value);
+const scopeName=['未分類','自部署','別部署（帳簿値）','入力済み（変更なし）'];
+const ownItem=p=>p.code!==''&&(p.scope==null||p.scope===1);
+function showItems(){
+ if(!native){renderGuest();return}
+ const query=String($('query').value??'').trim().toLowerCase();
+ const selected=products.map((p,i)=>({p,i})).filter(({p,i})=>p.code!==''&&(scopeFilter===null||p.scope===scopeFilter)&&(pinned===i||(!query||(p.code+' '+p.label).toLowerCase().includes(query))));
+ let shown=selected.slice(0,visibleLimit);
+ if(pinned!==null&&!shown.some(x=>x.i===pinned)){const item=selected.find(x=>x.i===pinned);if(item)shown=[item,...shown]}
+ $('resultCount').textContent=selected.length+'件中 '+shown.length+'件';
+ $('more').hidden=shown.length>=selected.length;
+ const me=queue[queue.length-1]??state?.people[state.who];
+ $('items').innerHTML=shown.map(({i})=>'<section><strong id="label'+i+'"></strong><div class="small" id="barcode'+i+'"></div><div id="scope'+i+'" hidden></div><div id="count'+i+'" hidden><label for="qty'+i+'">自分が数えた数</label><input id="qty'+i+'" type="number" inputmode="numeric" min="0" max="999999999"><button disabled id="save'+i+'">数量を記録</button><div>みんなの合計 <output id="total'+i+'">—</output></div><p class="small" id="book'+i+'"></p></div></section>').join('');
+ for(const {p,i} of shown){
+  $('label'+i).textContent=p.label||p.code;$('barcode'+i).textContent=p.code;
+  const cfg=$('scope'+i), field=$('qty'+i), scope=p.scope;
+  if(scope!=null){
+   cfg.hidden=false;
+   if(native&&state?.scopeEditable&&scope!==3){
+    cfg.innerHTML='<label for="pick'+i+'">部署区分</label><select id="pick'+i+'">'+(state.locked?'':'<option value="0">未分類</option>')+'<option value="1">自部署</option><option value="2">別部署</option></select>';
+    const list=$('pick'+i);list.value=String(scope);list.onchange=()=>post('tanaStockScope',{i,scope:Number(list.value)});
+   }else cfg.textContent=scopeName[scope]??'';
+  }
+  $('count'+i).hidden=!state?.locked||!ownItem(p);
+  field.value=dirty[i]??me?.qty?.[i]??'';
+  field.oninput=()=>{dirty[i]=field.value};
+  $('save'+i).disabled=!me||blocked;
+  $('save'+i).onclick=()=>submit(i);
+  $('total'+i).textContent=state?.totals[i]==null?'未棚卸':state.totals[i]+' 個';
+  const book=state?.book?.[i],variance=state?.variance?.[i];
+  $('book'+i).textContent=book==null?'':'帳簿 '+book+' ／ 差異 '+(variance??'未カウント');
+ }
+}
+let guestIndex=null,justSaved='',guestFilter='all',guestLimit=24;
+const norm=v=>String(v??'').trim().normalize('NFKC').toLowerCase();
+function productIndex(code){
+ const raw=String(code??'').trim();if(!raw)return -1;
+ const exact=products.findIndex(p=>p.code===raw);
+ if(exact>=0)return exact;
+ const matches=products.map((p,i)=>p.code&&norm(p.code)===norm(raw)?i:-1).filter(i=>i>=0);
+ return matches.length===1?matches[0]:-1;
+}
+function guestPick(i,{scroll=true}={}){
+ if(!ownItem(products[i]??{code:''}))return false;
+ guestIndex=i;justSaved='';$('guestQuery').value='';renderGuest();
+ if(scroll)$('guestCard').scrollIntoView?.({block:'nearest',behavior:'smooth'});
+ return true;
+}
+function renderGuest(){
+ const item=products[guestIndex], me=queue[queue.length-1]??state?.people[state.who];
+ const active=!!state?.locked&&!!item&&ownItem(item);
+ $('guestWork').hidden=!state?.locked;
+ $('guestCard').classList?.toggle('empty',!active);
+ $('guestProduct').textContent=active?(item.label||item.code):'商品を選んでください';
+ $('guestCode').textContent=active?item.code:'';
+ $('guestHint').textContent=active?(justSaved||(me?.qty?.[guestIndex]==null?'数を入れて「数量を記録」を押してください。':'記録した数を表示中。再記録すると自分の数だけ上書きします。')):(hasGuestCamera()?'商品QRをスキャンするか、品名で探してください。':'品名で探してください。');
+ $('guestAmount').hidden=!active;
+ if(active)$('guestQty').value=dirty[guestIndex]??me?.qty?.[guestIndex]??'';
+ const count=active?state?.totals?.[guestIndex]:null;
+ const book=active?state?.book?.[guestIndex]:null, diff=active?state?.variance?.[guestIndex]:null;
+ $('guestBook').textContent=amountText(book,item);
+ $('guestTotal').textContent=count==null?'未カウント':amountText(count,item);
+ $('guestVariance').textContent=amountText(diff,item);
+ $('guestSave').disabled=!me||blocked;
+ $('guestSaveNext').hidden=!hasGuestCamera();
+ $('guestSaveNext').disabled=!me||blocked;
+
+ $('guestDone').disabled=!me||blocked;
+ $('guestDone').textContent=me?.done?'作業完了を取り消す':'自分の作業を完了';
+ if(!native)renderGuestList();
+}
+function amountText(value,item){
+ return value==null?'—':String(value)+(item?.unit?' '+item.unit:'');
+}
+const guestFilters=[['all','guestItemCount'],['match','guestMatchCount'],['diff','guestDiffCount'],['open','guestOpenCount']];
+function renderGuestList(){
+ const eligible=state?.locked?products.map((p,i)=>({p,i})).filter(({p})=>ownItem(p)):[];
+ const variance=i=>state?.variance?.[i];
+ const match=({i})=>variance(i)!=null&&Number(variance(i))===0;
+ const diff=({i})=>variance(i)!=null&&Number(variance(i))!==0;
+ const uncounted=({i})=>state?.totals?.[i]==null;
+ const marks={all:()=>true,match,diff,open:uncounted};
+ for(const [k,id] of guestFilters){
+  $(id).textContent=String(eligible.filter(marks[k]).length);
+  $('g-'+k).setAttribute?.('aria-pressed',String(guestFilter===k));
+ }
+ const q=norm($('guestQuery').value);
+ const found=eligible.filter(x=>marks[guestFilter](x)&&(!q||norm(x.p.code+' '+x.p.label).includes(q)));
+ const shown=found.slice(0,guestLimit);
+ $('guestMore').hidden=found.length<=shown.length;
+ $('guestResults').innerHTML=shown.length?shown.map(({i})=>'<button type="button" id="guestPick'+i+'"><span class="guestRow"><span><strong id="guestName'+i+'"></strong><small id="guestCodeList'+i+'"></small></span><span class="guestRowValues" id="guestValues'+i+'"></span></span></button>').join(''):'該当する品目がありません。';
+ for(const {p,i} of shown){
+  $('guestName'+i).textContent=p.label||p.code;
+  $('guestCodeList'+i).textContent=p.code;
+  $('guestValues'+i).textContent='数：'+amountText(state?.totals?.[i],p)+' ／ 現：'+amountText(state?.book?.[i],p);
+  $('guestPick'+i).onclick=()=>guestPick(i);
+ }
+}
+for(const [k] of guestFilters)$('g-'+k).onclick=()=>{guestFilter=guestFilter===k?'all':k;guestLimit=24;renderGuestList()};
+$('guestMore').onclick=()=>{guestLimit+=24;renderGuestList()};
+$('guestQuery').oninput=()=>{guestLimit=24;if($('guestQuery').value.trim())guestFilter='all';renderGuestList()};
+$('guestSearch').onsubmit=e=>{e.preventDefault();const i=productIndex($('guestQuery').value);if(i>=0)guestPick(i);else renderGuest()};
+$('guestQty').oninput=()=>{if(guestIndex!==null)dirty[guestIndex]=$('guestQty').value};
+$('guestEntry').onsubmit=e=>{e.preventDefault();if(guestIndex!==null)submit(guestIndex)};
+$('guestDone').onclick=()=>submit(null);
+$('guestSaveNext').onclick=()=>{if(guestIndex!==null)submit(guestIndex,true)};
+$('guestLiveQR').onclick=openGuestCamera;
+for(const [id,delta] of [['minusOne',-1],['plusOne',1],['plusFive',5],['plusTen',10]])$(id).onclick=()=>{
+ const field=$('guestQty'),n=Number(field.value||0);
+ if(guestIndex===null||!Number.isInteger(n))return;
+ field.value=String(Math.min(999999999,Math.max(0,n+delta)));
+ dirty[guestIndex]=field.value;
+};
+
+function loadProducts(next){
+ if(products.length===next.length&&products.every((p,i)=>p.code===next[i].code&&p.label===next[i].label&&p.scope===next[i].scope&&p.unit===next[i].unit))return false;
+ products=next;return true;
+}
+$('query').oninput=()=>{pinned=null;visibleLimit=40;showItems()};
+$('more').onclick=()=>{visibleLimit+=40;showItems()};
+const filters=[['onlyUnclassified',0,'未分類だけ'],['ownScope',1,'自部署だけ'],['otherScope',2,'別部署だけ']];
+function filterLabels(){
+ for(const [id,n,label] of filters){
+  const selected=scopeFilter===n;
+  $(id).textContent=selected?'すべて表示':label;
+  $(id).setAttribute?.('aria-pressed',String(selected));
+ }
+}
+for(const [id,n] of filters)$(id).onclick=()=>{
+ scopeFilter=scopeFilter===n?null:n;visibleLimit=40;pinned=null;$('query').value='';
+ filterLabels();showItems();
+};
+$('bulkOther').onclick=()=>{
+ const remaining=products.filter(p=>p.scope===0).length;
+ if(remaining)post('tanaStockScope',{i:-1,scope:2,count:remaining});
+};
+$('startCount').onclick=()=>post('tanaStockStart','start');
+const say=t=>{$('status').textContent=t};
+function persist(next){try{localStorage.setItem(saved,JSON.stringify(next));queue=next;return true}catch{blocked=true;say('端末に保存できへん。入力した画面を閉じずに確認してな');return false}}
+let lastStamp=null,lastViewQueue=null,lastBlocked=null;
+function render(){
+ const changed=loadProducts(state?.products??[]);
+ const usable=!!state?.locked&&products.some(ownItem);
+ $('scanbox').hidden=!usable||blocked||(!native&&!hasGuestCamera());
+ $('empty').hidden=!state||activeProducts();
+ $('scopeBox').hidden=!native||!state||!activeProducts();
+ $('scopePermission').textContent=state?.scopeEditable?'親機から変更できます':'閲覧のみ。参加または記録が始まったため、区分は変更できません。';
+ const byScope=[0,0,0,0];for(const p of products)if(p.code&&Number.isInteger(p.scope))byScope[p.scope]++;
+ $('scopeStatus').textContent=byScope[0]?'未分類：'+byScope[0]+'件':'区分チェック完了（未分類0件）';
+ $('scopeBreakdown').textContent='自部署 '+byScope[1]+'件 ／ 別部署 '+byScope[2]+'件 ／ 入力済み '+byScope[3]+'件'+(byScope[0]===0&&byScope[1]===0?'。自部署を1件以上選んでください。':'');
+ $('bulkOther').disabled=byScope[0]===0;
+ $('startCount').disabled=byScope[0]>0||byScope[1]===0;
+ $('bulkOther').hidden=!!state?.locked;
+ $('startCount').hidden=!!state?.locked;
+ if(state?.locked&&scopeFilter===0){scopeFilter=null;filterLabels()}
+ $('onlyUnclassified').hidden=!!state?.locked;
+ $('searchBox').hidden=!native||!activeProducts();
+ $('nativeQR').hidden=!native;$('guestLiveQR').hidden=native||!hasGuestCamera();
+ const exporter=!!window.webkit?.messageHandlers?.tanaHostExport;
+ $('exportCSV').hidden=!exporter||!usable;
+ $('exportCSV').disabled=!state?.exportable||blocked||queue.length>0;
+ const me=queue[queue.length-1]??state?.people[state.who];
+ $('entry').hidden=!!state||native;
+ $('role').textContent=state?'あなたは'+role(state.who):'未接続';
+ $('done').disabled=!me||blocked||!usable;$('done').hidden=!native||!usable;
+ $('rosterDetails').hidden=!native||!state;
+ $('rosterSummary').textContent=state?'担当者 '+state.people.length+'人'+(usable?' ／ 未棚卸 '+state.left+'件':''):'担当者';
+ $('roster').textContent=state?state.people.map((p,j)=>role(j)+'：'+(p.done?'完了':state.joined[j]?'作業中':'招待中')).join('\n')+(usable?'\n未棚卸：'+state.left+'件':''):'';
+ $('done').textContent=me?.done?'完了を取り消す':'自分の作業を完了';
+ if(changed||lastStamp!==state?.stamp||lastViewQueue!==queue.length||lastBlocked!==blocked){
+  // Don't replace a focused quantity field while a teammate syncs.
+  const editing=String(document.activeElement?.id??'').match(/^qty(\d+)$/);
+  if(!editing || changed || lastBlocked!==blocked || lastViewQueue!==queue.length){
+   showItems();lastStamp=state?.stamp;lastViewQueue=queue.length;lastBlocked=blocked;
+  }
+ }
+}
+const waiting=()=>queue.length?'送信待ち（未送信 '+queue.length+' 件）':'同期済み';
+async function tick(){
+ if(busy||blocked||!key)return;busy=true;
+ try{
+  
+  const headers={'X-Tana-Code':key,...(state?.stamp?{'X-Tana-Stamp':state.stamp}:{})},sent=queue[0];
+  const controller=typeof AbortController==='function'?new AbortController():null;
+  const options=sent?{method:'PUT',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(sent)}:{headers};
+  if(controller)options.signal=controller.signal;
+  let timer,r;try{r=await Promise.race([fetch('/api',options),new Promise((_,reject)=>{timer=setTimeout(()=>{if(controller)controller.abort();reject(Error('timeout'))},4000)})]);}finally{clearTimeout(timer)}
+  if(r.status===401){key='';state=null;try{sessionStorage.removeItem('tana-stock-code')}catch{};say(queue.length?'コードが合わへん。未送信は端末に残してるで':'コードが合わへん。親機に今出てる招待リンクで入り直してな');return}
+  if(r.status===409){blocked=true;state=await r.json();say('同じ担当の別画面で更新があり、同期を止めた。未送信の入力は端末に残してるで');return}
+  if(r.status===403){say('親機で共有をオンにして、品目の区分を確定してください');return}
+  if(r.status===204){say(waiting());return}
+  if(!r.ok){say(queue.length?waiting():'接続エラー');return}
+  state=await r.json();if(sent&&!persist(queue.slice(1)))return;
+  say(waiting());
+ }catch{say(queue.length?waiting():'未接続。親機とWi-Fiを確認')}
+ finally{busy=false;render()}
+}
+function submit(i,nextQR=false){
+ if(blocked||!state?.locked||!activeProducts())return;
+ if(i!==null&&!ownItem(products[i]))return;
+ const me=queue[queue.length-1]??state?.people[state.who];if(!me)return;
+ const op={rev:me.rev+1,qty:[...me.qty],done:me.done};
+ if(i===null){op.done=!me.done}
+ else{
+  const input=native?$('qty'+i):$('guestQty'),n=input.valueAsNumber;
+  if(input.value===''||!Number.isInteger(n)||n<0||n>999999999){say('0〜999,999,999を入力してな');return}
+  op.qty[i]=n;op.done=false;
+ }
+ if(queue.length>=300){say('送信待ちが300件。先に接続してな');return}
+ if(!persist([...queue,op]))return;
+ if(i!==null){delete dirty[i];if(!native)justSaved=(amountText(op.qty[i],products[i])+' を記録しました');}
+ say(waiting());render();tick();if(nextQR&&!native)openGuestCamera();
+}
+window.tanaHostRead=code=>{
+ if(!state?.locked||blocked){$('scanStatus').textContent='招待リンクから参加してから、商品QRを読んでください。';return false}
+ const i=productIndex(code);
+ if(i<0||!ownItem(products[i])){
+  if(!native){guestIndex=null;justSaved='';renderGuest();}
+  $('scanStatus').textContent='このQRは今回の棚卸し対象にありません。商品ラベルか部署区分を確認してください。';return false;
+ }
+ $('scanStatus').textContent='読めました。商品の数を入力してください。';
+ if(!native)return guestPick(i);
+ pinned=i;scopeFilter=null;filterLabels();$('query').value='';showItems();
+ const field=$('qty'+i);field.scrollIntoView({block:'center'});field.focus();
+ return true;
+};
+$('nativeQR').onclick=()=>window.webkit?.messageHandlers?.tanaHostQR?.postMessage('scan');
+$('exportCSV').onclick=()=>window.webkit?.messageHandlers?.tanaHostExport?.postMessage('export');
+$('done').onclick=()=>submit(null);
+async function enter(code){
+ if(busy||state)return;
+ code=String(code??'').normalize('NFKC').replace(/[\s-]/g,'');
+ if(!/^[a-f0-9]{32}$/i.test(code)){say('親機から発行された招待リンクで開いてください');return}
+ code=code.toLowerCase();
+ key=code;saved='tana-stock-queue:'+key;queue=[];blocked=false;
+ try{const cache=JSON.parse(localStorage.getItem(saved));queue=Array.isArray(cache)?cache:[]}catch{}
+ try{sessionStorage.setItem('tana-stock-code',key)}catch{}
+ say('担当を確認中…');return tick();
+}
+window.tanaJoinHost=code=>enter(code);window.tanaRefresh=async()=>{if(state)delete state.stamp;await tick();showItems()};
+
+render();
+if(!native){try{
+ const fragment=String(window.location?.hash??'').slice(1),params=new URLSearchParams(fragment);
+ const ticket=params.get('scan'),code=params.get('code');
+ if(ticket&&/^[a-f0-9]{32}$/.test(ticket)){
+  window.history.replaceState(null,'',window.location.pathname);
+  const item=JSON.parse(localStorage.getItem(ticketStore(ticket))||'null');
+  localStorage.removeItem(ticketStore(ticket));
+  const savedKey=sessionStorage.getItem('tana-stock-code');
+  if(item&&item.expires>Date.now()&&typeof code==='string'&&code.length>0&&code.length<=128&&(!savedKey||savedKey===item.key)){
+   enter(item.key).then(()=>window.tanaHostRead(code));
+  }else if(savedKey)enter(savedKey);
+  else say('元のタブに戻るか、招待リンクから開き直してください。');
+ }else if(fragment){
+  try{window.history.replaceState(null,'',window.location.pathname)}catch{};enter(fragment);
+ }else{const code=sessionStorage.getItem('tana-stock-code');if(code)enter(code)}
+}catch{}}
+setInterval(tick,1800);addEventListener('online',tick);
+</script></html>

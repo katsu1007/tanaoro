@@ -208,6 +208,8 @@ final class HostView:UIViewController,WKNavigationDelegate,WKScriptMessageHandle
         return WKWebView(frame:.zero,configuration:config)
     }()
     private let info = UILabel()
+    private let sharingDetails = UIStackView()
+    private let sharingDisclosure = UIButton(type:.system)
     private let add = UIButton(type:.system)
     private let invites = UIButton(type:.system)
     private var codes: [String] = []
@@ -226,8 +228,6 @@ final class HostView:UIViewController,WKNavigationDelegate,WKScriptMessageHandle
         info.adjustsFontForContentSizeCategory = true
         status.font = .preferredFont(forTextStyle:.footnote);status.textAlignment = .center
         status.textColor = .secondaryLabel;status.numberOfLines=0
-        let title=UILabel()
-        title.text="共有先";title.font = .preferredFont(forTextStyle:.headline);title.textAlignment = .center
         var config=UIButton.Configuration.filled();config.title="＋ 参加者を追加";config.cornerStyle = .large
         add.configuration=config;add.addTarget(self,action:#selector(addPeer),for:.touchUpInside)
         invites.setTitle("発行済みの招待",for:.normal)
@@ -238,9 +238,18 @@ final class HostView:UIViewController,WKNavigationDelegate,WKScriptMessageHandle
         shareToggle.addTarget(self,action:#selector(toggleLAN),for:.touchUpInside)
         let commands=UIStackView(arrangedSubviews:[importButton,shareToggle]);commands.axis = .horizontal;commands.spacing=12;commands.alignment = .center
         let actions=UIStackView(arrangedSubviews:[commands,add,invites]);actions.axis = .vertical;actions.alignment = .center;actions.spacing=4
-        let card=UIStackView(arrangedSubviews:[title,info,actions,status]);card.axis = .vertical;card.spacing=5
+        sharingDetails.axis = .vertical;sharingDetails.spacing=5
+        let detailRows:[UIView] = [info,actions,status]
+        detailRows.forEach { sharingDetails.addArrangedSubview($0) }
+        sharingDetails.isHidden=true
+        sharingDisclosure.titleLabel?.font = .preferredFont(forTextStyle:.subheadline)
+        sharingDisclosure.contentHorizontalAlignment = .leading
+        sharingDisclosure.setTitle("共有：オフ   ▸ 設定",for:.normal)
+        sharingDisclosure.addTarget(self,action:#selector(toggleSharingDetails),for:.touchUpInside)
+        sharingDisclosure.heightAnchor.constraint(greaterThanOrEqualToConstant:44).isActive=true
+        let card=UIStackView(arrangedSubviews:[sharingDisclosure,sharingDetails]);card.axis = .vertical;card.spacing=3
         card.isLayoutMarginsRelativeArrangement=true
-        card.layoutMargins=UIEdgeInsets(top:10,left:12,bottom:10,right:12)
+        card.layoutMargins=UIEdgeInsets(top:0,left:12,bottom:0,right:12)
         card.backgroundColor = .secondarySystemGroupedBackground;card.layer.cornerRadius=16
         info.setContentCompressionResistancePriority(.required,for:.vertical)
         card.setContentCompressionResistancePriority(.required,for:.vertical)
@@ -256,7 +265,7 @@ final class HostView:UIViewController,WKNavigationDelegate,WKScriptMessageHandle
             inventoryReady=service.initialStockReady
             service.onStatus = { [weak self] ready,text in self?.showStatus(ready,text) }
             showStatus(false,"親機を準備中")
-        } catch { status.text="試験データを開けません";info.text="既存の棚卸しアプリには影響しません" }
+        } catch { sharingDetails.isHidden=false;status.text="試験データを開けません";info.text="既存の棚卸しアプリには影響しません" }
     }
     private func showStatus(_ ready:Bool,_ text:String) {
         self.ready=ready;status.text=text
@@ -275,6 +284,8 @@ final class HostView:UIViewController,WKNavigationDelegate,WKScriptMessageHandle
         let ip=wifiIPv4()
         if sharingIP != nil && sharingIP != ip {sharingIP=nil;host?.allowLAN(nil)}
         let enabled=ready && sharingIP != nil
+        let mode=sharingIP == nil ? "オフ" : (enabled ? "オン" : "接続待ち")
+        sharingDisclosure.setTitle("共有：\(mode)   \(sharingDetails.isHidden ? "▸ 設定" : "▾ 閉じる")",for:.normal)
         info.text=sharingIP.map{"http://\($0):8765/"} ?? "共有はオフ"
         shareToggle.setTitle(sharingIP == nil ? "共有をオン" : "共有を止める",for:.normal)
         shareToggle.isEnabled=ready && ip != nil && inventoryReady
@@ -283,6 +294,7 @@ final class HostView:UIViewController,WKNavigationDelegate,WKScriptMessageHandle
         invites.isEnabled = enabled
         add.configuration?.title = codes.count >= Session.limit ? "参加者の上限です" : "＋ 参加者を追加"
     }
+    @objc private func toggleSharingDetails() { sharingDetails.isHidden.toggle();updateButtons() }
     @objc private func toggleLAN() {
         if sharingIP != nil {sharingIP=nil;host?.allowLAN(nil);updateButtons();return}
         guard let ip=wifiIPv4() else{return}

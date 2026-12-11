@@ -1,9 +1,9 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),vm=require('node:vm');
 const html=fs.readFileSync(process.argv[2]||path.join(__dirname,'../web/index.html'),'utf8');
 const els=new Map(),el=id=>{if(!els.has(id))els.set(id,{focus(){},scrollIntoView(){this.scrolled=true}});return els.get(id)};
-const products=[{code:'0000000000042',label:'Fixture item',scope:1},{code:'',label:'',scope:0},{code:'QR-SECOND',label:'Second fixture',scope:1}];
+const products=[{code:'0000000000042',label:'Fixture item',scope:1,unit:'枚'},{code:'',label:'',scope:0},{code:'QR-SECOND',label:'Second fixture',scope:1,unit:'個'}];
 let me={qty:[null,null,null],rev:0,done:false},stamp=0,payload=[];
-const state=()=>({products,locked:true,scopeEditable:false,who:1,people:[{qty:[],rev:0},me],joined:[true,true],left:2,totals:me.qty,stamp:String(stamp)});
+const state=()=>({products,locked:true,scopeEditable:false,who:1,people:[{qty:[],rev:0},me],joined:[true,true],left:2,totals:me.qty,book:['80',null,'7'],variance:[me.qty[0]==null?null:String(me.qty[0]-80),null,me.qty[2]==null?null:String(me.qty[2]-7)],stamp:String(stamp)});
 let network=true;
 const decoder=process.env.TANA_JSQR??path.join(__dirname,'../web/jsqr.js');
 const scanRequests=[],received={},memory=new Map();
@@ -37,7 +37,7 @@ vm.runInNewContext(html.match(/<script>([\s\S]+)<\/script>/)[1],{window,document
  received.message({origin:scanRequests[0].origin,source:{},data});
  assert.notEqual(el('guestProduct').textContent,'Fixture item');
  received.message({origin:scanRequests[0].origin,source:sender,data});
- assert.match(el('scanStatus').textContent,/読めました/);assert.equal(el('guestTotal').textContent,'未カウント');
+ assert.match(el('scanStatus').textContent,/読めました/);assert.equal(el('guestTotal').textContent,'未カウント');assert.equal(el('guestBook').textContent,'80 枚');assert.equal(el('guestVariance').textContent,'—');assert.equal(el('guestItemCount').textContent,'2');
  assert.equal(el('guestProduct').textContent,'Fixture item');assert.equal(el('guestAmount').hidden,false);assert.equal(payload.length,0);
  assert.equal(window.tanaHostRead('NOPE'),false);
  assert.match(el('scanStatus').textContent,/対象にありません/);assert.equal(el('guestAmount').hidden,true);
@@ -47,6 +47,6 @@ vm.runInNewContext(html.match(/<script>([\s\S]+)<\/script>/)[1],{window,document
  assert.equal(window.tanaHostRead('QR-SECOND'),true);assert.equal(el('guestProduct').textContent,'Second fixture');
  el('guestQty').value='7';el('guestQty').valueAsNumber=7;el('guestEntry').onsubmit({preventDefault(){}});
  await new Promise(r=>setTimeout(r,0));network=true;await window.tanaRefresh();await window.tanaRefresh();
- assert.equal(JSON.stringify(me.qty),'[0,null,7]');assert.equal(payload.length,2);assert.equal(el('guestTotal').textContent,'7 個');
+ assert.equal(JSON.stringify(me.qty),'[0,null,7]');assert.equal(payload.length,2);assert.equal(el('guestTotal').textContent,'7 個');assert.equal(el('guestVariance').textContent,'0 個');assert.equal(el('guestMatchCount').textContent,'1');assert.equal(el('guestDiffCount').textContent,'1');
  console.log('PASS guest select known and reject unknown, record explicit zero, continue offline and send both');
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -4,6 +4,7 @@ struct Product: Codable {
     let code: String
     let label: String
     var scope: Int? = nil
+    var unit: String? = nil
 }
 struct Record: Codable, Equatable {
     var rev = 0
@@ -40,7 +41,7 @@ struct Snapshot: Codable {
     let joined: [Bool]
     let products: [Product]
     let totals: [Int?]
-    let book: [String]?
+    let book: [String?]?
     let variance: [String?]?
     let locked: Bool
     let scopeEditable: Bool
@@ -244,16 +245,19 @@ final class HostStore {
         let sums=totals
         let products=session.products.enumerated().map { i,product -> Product in
             guard let row=session.stock?[i] else {return product}
-            return who==0 || row.scope==1 ? Product(code:product.code,label:product.label,scope:row.scope):Product(code:"",label:"",scope:0)
+            return who==0 || row.scope==1 ? Product(code:product.code,label:product.label,scope:row.scope,unit:row.unit):Product(code:"",label:"",scope:0)
         }
         let people=session.people.enumerated().map { i,person in
             i==who ? person : Record(rev:0,qty:[],done:person.done)
         }
         let left=countable.filter{sums[$0]==nil}.count
-        let ownerStock=who==0 ? session.stock:nil
-        let books=ownerStock?.map{NSDecimalNumber(decimal:$0.book).stringValue}
-        let differences=ownerStock?.enumerated().map{ i,row in
-            sums[i].map{NSDecimalNumber(decimal:Decimal($0)-row.book).stringValue}
+        let books=session.stock?.map { row -> String? in
+            guard who==0 || row.scope==1 else {return nil}
+            return NSDecimalNumber(decimal:row.book).stringValue
+        }
+        let differences=session.stock?.enumerated().map { i,row -> String? in
+            guard who==0 || row.scope==1 else {return nil}
+            return sums[i].map{NSDecimalNumber(decimal:Decimal($0)-row.book).stringValue}
         }
         let data=try? JSONEncoder().encode(Snapshot(who:who,people:people,joined:session.joined,products:products,totals:sums,book:books,variance:differences,locked:isLocked,scopeEditable:who==0 && scopeEditable,left:left,exportable:who==0 && complete,stamp:stamp))
         return data.map {HTTPReply(status:status,data:$0)} ?? HTTPReply(status:500)

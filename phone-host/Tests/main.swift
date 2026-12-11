@@ -67,11 +67,11 @@ let stockPath=FileManager.default.temporaryDirectory.appendingPathComponent(UUID
 defer { try? FileManager.default.removeItem(at:stockPath) }
 let freshStock=try HostStore(file:stockPath)
 func fixture(_ run:String, _ book:Int) -> String {
-    var rows=[(StockCSV.headings+["更新日時","更新日時"]).joined(separator:",")]
+    var rows=[(StockCSV.headings+["単位","更新日時","更新日時"]).joined(separator:",")]
     for i in 1...501 {
         let name=i==1 ? "\"テスト,品\"" : "品目\(i)"
         let barcode=String(format:"%013d",i)
-        let values=[run,String(i),"01",barcode,"","","1","棚","\(name)",String(book),i==3 ? "0":"", "", "", ""]
+        let values=[run,String(i),"01",barcode,"","","1","棚","\(name)",String(book),i==3 ? "0":"", "", "枚", "", ""]
         rows.append(values.joined(separator:","))
     }
     return rows.joined(separator:"\r\n")+"\r\n"
@@ -95,7 +95,7 @@ let codeD=try freshStock.addParticipant()[3]
 let snapB=try JSONDecoder().decode(Snapshot.self,from:api(freshStock,codeB).data)
 precondition(snapB.products[0].code=="0000000000001" && snapB.products[1].code.isEmpty)
 precondition(snapB.products[2].code.isEmpty && snapB.people[0].qty.isEmpty && snapB.totals[0]==nil)
-precondition(snapB.left==499 && !snapB.exportable && !snapB.scopeEditable && snapB.book==nil && snapB.variance==nil)
+precondition(snapB.left==499 && !snapB.exportable && !snapB.scopeEditable && snapB.book?[0]=="8" && snapB.book?[1]==nil && snapB.book?[2]==nil && snapB.variance?[0]==nil && snapB.products[0].unit=="枚" && snapB.products[1].unit==nil)
 do {try freshStock.setScope(1,1);preconditionFailure("edited established shared count scope")} catch StockError.bad(_) {}
 precondition(freshStock.session.stock?[1].scope==2)
 print("PASS owner can review and edit before guest join, scope is protected afterward")

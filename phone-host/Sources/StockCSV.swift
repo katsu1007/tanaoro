@@ -16,6 +16,7 @@ struct StockRow: Codable {
     let location: String
     let book: Decimal
     var scope: Int // 0 未分類 / 1 自部署 / 2 別部署 / 3 入力済・上書き禁止
+    var unit: String? = nil
 }
 enum StockCSV {
     static let limit = 2000
@@ -81,7 +82,7 @@ enum StockCSV {
                   let book=Decimal(string:bookText,locale:Locale(identifier:"en_US_POSIX")) else {throw StockError.bad("\(n)行目：論理現品数が不正です")}
             let already = !col("PC棚卸数").isEmpty || !col("モバイル棚卸数").isEmpty
             let scope=remembered[key].flatMap { (1...2).contains($0) ? $0:nil } ?? 0
-            return StockRow(key:key,warehouse:p[0],session:run,line:id,barcode:barcode,label:col("品名"),part:col("品番"),location:p[5],book:book,scope:already ? 3:scope)
+            return StockRow(key:key,warehouse:p[0],session:run,line:id,barcode:barcode,label:col("品名"),part:col("品番"),location:p[5],book:book,scope:already ? 3:scope,unit:col("単位").isEmpty ? nil : String(col("単位").prefix(16)))
         }
     }
     static func quote(_ value:String) -> String {
