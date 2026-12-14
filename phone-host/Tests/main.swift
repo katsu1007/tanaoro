@@ -143,6 +143,42 @@ if CommandLine.arguments.count>1 {
 }
 print("PASS 501 rows, 3 separate counts, retries, restart, assigned policy, zero vs missing, no overwrite, new stock book, duplicate validation")
 
+let removalPath=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+defer { try? FileManager.default.removeItem(at:removalPath) }
+let removal=try HostStore(file:removalPath,products:products)
+let rA=removal.session.codes[0]
+let rB=try removal.addParticipant()[1]
+let rC=try removal.addParticipant()[2]
+let rD=try removal.addParticipant()[3]
+precondition(api(removal,rA,#"{"rev":1,"qty":[1,null,0],"done":true}"#).status==200)
+precondition(api(removal,rB,#"{"rev":1,"qty":[2,4,null],"done":false}"#).status==200)
+precondition(api(removal,rC,#"{"rev":1,"qty":[null,null,5],"done":true}"#).status==200)
+precondition(removal.reviewCSV()==nil)
+do { _=try removal.removeParticipant(0,keepCounts:false); preconditionFailure("host removed") } catch StockError.bad(_) {}
+let keptCodes=try removal.removeParticipant(1,keepCounts:true)
+precondition(keptCodes.count==4 && !keptCodes.contains(rB) && keptCodes[2]==rC && keptCodes[3]==rD)
+precondition(api(removal,rB).status==401 && api(removal,rB,#"{"rev":2,"qty":[9,9,9],"done":true}"#).status==401)
+precondition(removal.session.people[1].qty==[2,4,nil] && removal.members[1].removed && removal.session.isRemoved(1))
+do { _=try removal.removeParticipant(1,keepCounts:false); preconditionFailure("removed twice") } catch StockError.bad(_) {}
+precondition(removal.reviewCSV()==nil)
+let afterD=try removal.removeParticipant(3,keepCounts:true)
+precondition(afterD.count==3 && api(removal,rD).status==401 && removal.session.removed == [false,true,false])
+let keptCSV=removal.reviewCSV()
+precondition(keptCSV?.contains("\"FIXTURE-001\",1,2,,3") == true && keptCSV?.contains("\"FIXTURE-002\",,4,,4") == true)
+let hostView=try JSONDecoder().decode(Snapshot.self,from:api(removal,rA).data)
+precondition(hostView.removed == [false,true,false] && hostView.totals == [3,4,5])
+let reopened=try HostStore(file:removalPath)
+precondition(reopened.session.isRemoved(1) && reopened.reviewCSV()==keptCSV)
+let rE=try reopened.addParticipant()[3]
+precondition(reopened.session.removed == [false,true,false,false])
+precondition(api(reopened,rE,#"{"rev":1,"qty":[7,null,null],"done":false}"#).status==200 && reopened.reviewCSV()==nil)
+let dropped=try reopened.removeParticipant(3,keepCounts:false)
+precondition(dropped.count==3 && api(reopened,rE).status==401 && reopened.reviewCSV()==keptCSV)
+let shifted=try reopened.removeParticipant(2,keepCounts:false)
+precondition(shifted==[rA,reopened.session.codes[1]] && reopened.session.removed == [false,true])
+precondition(api(reopened,rC).status==401 && reopened.session.people.count==2)
+print("PASS host removes joined participants: keep counts with invite revoked, or delete with counts; host stays; restart keeps it")
+
 let inviteExample="http://192.168.2.13:8765/#12345678123456781234567812345678"
 let validated=GuestInvite(inviteExample)
 precondition(validated?.url.absoluteString==inviteExample)

@@ -3,62 +3,105 @@
 <style>
 [hidden]{display:none!important}body{margin:auto;padding:20px;max-width:520px;background:#f1f6f7;color:#132e35;font:17px system-ui,sans-serif}h1{font-size:25px}section{background:white;padding:18px;margin:12px 0;border-radius:14px}label{display:block}input,button{font:inherit;border-radius:9px;padding:11px;margin:8px 7px 0 0}input{max-width:110px;border:1px solid #52777e}button{background:#126267;color:white;border:0}button:disabled{opacity:.5}output{font-size:27px;font-weight:bold}.small{font-size:14px}
 
-body.guest{padding:0 13px 18px;background:#eff3f8;color:#0f172a}
-body.guest h1{background:#101b30;color:white;margin:0 -13px;padding:15px 17px;font-size:22px}
+body.guest{padding:0 0 28px;max-width:640px;background:#f1f5f9;color:#0f172a;font:15px -apple-system,system-ui,"Hiragino Sans",sans-serif}
+body.guest h1{display:flex;align-items:center;gap:9px;background:#0f172a;color:#fff;margin:0;padding:11px 13px;font-size:16px;font-weight:700}
+body.guest h1::before{content:"棚";display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:8px;background:#10b981;color:#020617;font-weight:900;font-size:16px;flex:none}
 body.guest #intro{display:none}
-body.guest section{padding:13px;border-radius:15px;box-shadow:0 1px 2px #0f172a15}
-body.guest #statusbox{padding:10px 13px;display:flex;gap:12px;flex-wrap:wrap;align-items:center}
-body.guest #statusbox p{margin:0;font-size:14px;color:#384b63;overflow-wrap:anywhere}
+body.guest section{margin:12px;padding:12px;border-radius:16px;background:#fff;border:1px solid #e2e8f0;box-shadow:0 1px 2px #0f172a0d}
+body.guest #statusbox{margin:0;padding:5px 13px;border:0;border-top:1px solid #334155;border-radius:0;background:#1e293b;color:#cbd5e1;box-shadow:none;display:flex;gap:10px;align-items:center;font-size:12px}
+body.guest #role{color:#6ee7b7;font-size:12px;flex:none}
+body.guest #statusbox p{margin:0;font-size:12px;color:#cbd5e1;overflow-wrap:anywhere}
 body.guest #rosterDetails{display:none}
+body.guest #entry{font-size:14px}
+body.guest #scanbox{background:#0f172a;color:#fff;border:0}
+body.guest #scanbox button{margin:0;padding:9px 14px;min-height:40px;border-radius:12px;font-weight:800;font-size:14px}
+body.guest #guestLiveQR{background:#10b981;color:#020617}
+body.guest #scanStatus{margin:6px 0 0;color:#cbd5e1;font-size:12px;overflow-wrap:anywhere}
+body.guest #scanStatus:empty{display:none}
+body.guest .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+body.guest #guestSearch{position:relative;margin:0}
+body.guest #guestSearch::before{content:"🔍";position:absolute;left:13px;top:50%;transform:translateY(-50%);font-size:15px;opacity:.55}
+body.guest #guestQuery{box-sizing:border-box;width:100%;max-width:none;margin:0;padding:12px 12px 12px 40px;border-radius:12px;border:1px solid #e2e8f0;background:#f1f5f9;font-size:16px;font-weight:500;color:#0f172a;outline:none}
+body.guest #guestQuery:focus{background:#fff;border-color:#10b981;box-shadow:0 0 0 3px #10b98133}
+body.guest #guestCard{border:2px solid #10b981;box-shadow:0 4px 10px #0f172a14;padding:14px}
+body.guest #guestCard.empty{text-align:center;color:#94a3b8;padding:22px 14px}
+body.guest #guestCard.empty::before{content:"📦";display:block;font-size:28px;margin-bottom:4px}
+body.guest #guestCard.empty #guestProduct{font-size:14px;color:#475569}
+body.guest #guestCode{display:inline-block;margin:0 0 5px;padding:2px 8px;border-radius:5px;background:#1e293b;color:#fff;font:700 12px ui-monospace,Menlo,monospace}
+body.guest #guestCode:empty{display:none}
+body.guest #guestProduct{margin:0 0 6px;font-size:18px;font-weight:900;line-height:1.35;color:#0f172a;overflow-wrap:anywhere}
+body.guest #guestHint{margin:2px 0 8px;font-size:12px;color:#64748b}
+body.guest .guestTotals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}
+body.guest .guestTotals div{background:#f1f5f9;border:1px solid #e2e8f0;border-radius:12px;padding:9px 4px;overflow-wrap:anywhere}
+body.guest .guestTotals small{display:block;font-size:11px;font-weight:700;color:#64748b}
+body.guest .guestTotals strong{display:block;margin-top:2px;font:900 22px ui-monospace,Menlo,monospace;color:#0f172a}
+body.guest .guestTotals .actual{background:#ecfdf5;border-color:#a7f3d0}
+body.guest .guestTotals .actual small,body.guest .guestTotals .actual strong{color:#047857}
+body.guest .guestTotals .same{background:#ecfdf5;border-color:#a7f3d0}
+body.guest .guestTotals .same strong,body.guest .guestTotals .same small{color:#047857}
+body.guest .guestTotals .over{background:#fffbeb;border-color:#fde68a}
+body.guest .guestTotals .over strong,body.guest .guestTotals .over small{color:#b45309}
+body.guest .guestTotals .under{background:#eff6ff;border-color:#bfdbfe}
+body.guest .guestTotals .under strong,body.guest .guestTotals .under small{color:#1d4ed8}
+body.guest #guestEntry{margin-top:12px;padding:12px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+body.guest #guestEntry label{font-size:12px;font-weight:700;color:#334155}
+body.guest .quick{display:flex;gap:5px;flex-wrap:wrap}
+body.guest .quick button{margin:0;padding:5px 11px;border-radius:8px;background:#fff;border:1px solid #cbd5e1;color:#334155;font-size:13px;font-weight:800}
+body.guest #guestQty{box-sizing:border-box;width:100%;max-width:none;margin:0;padding:11px 14px;border-radius:12px;border:2px solid #cbd5e1;background:#fff;text-align:right;font:900 24px ui-monospace,Menlo,monospace;outline:none}
+body.guest #guestQty:focus{border-color:#10b981}
+body.guest #guestSave{margin:0;padding:13px;border-radius:12px;background:#059669;color:#fff;font-weight:900;font-size:16px}
+body.guest #guestSaveNext{margin:0;padding:11px;border-radius:12px;background:#1e293b;color:#fff;font-weight:700;font-size:14px}
+body.guest #guestFilters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;text-align:center}
+body.guest #guestFilters button{margin:0;padding:7px 2px;border-radius:12px;border:1px solid #e2e8f0;background:#f8fafc;color:#64748b;font-size:10px;font-weight:700}
+body.guest #guestFilters strong{display:block;font:900 16px ui-monospace,Menlo,monospace;color:#1e293b}
+body.guest #g-match{background:#ecfdf5;border-color:#a7f3d0;color:#047857}
+body.guest #g-match strong{color:#047857}
+body.guest #g-diff{background:#fffbeb;border-color:#fde68a;color:#b45309}
+body.guest #g-diff strong{color:#b45309}
+body.guest #g-open strong{color:#475569}
+body.guest #guestFilters button[aria-pressed=true]{box-shadow:inset 0 0 0 2px #0f172a}
+body.guest #g-all[aria-pressed=true]{box-shadow:none}
+body.guest #guestTabs{display:flex;gap:4px;margin:10px 0 2px;overflow-x:auto}
+body.guest #guestTabs button{margin:0;padding:6px 12px;border-radius:8px;background:#f1f5f9;color:#475569;font-size:12px;font-weight:700;flex:none}
+body.guest #guestTabs button[aria-pressed=true]{background:#0f172a;color:#fff}
+body.guest #guestResults{margin-top:4px;font-size:12px;color:#94a3b8}
+body.guest #guestResults button{display:block;box-sizing:border-box;width:100%;margin:0;padding:10px 6px;border-radius:0;border-bottom:1px solid #f1f5f9;background:#fff;color:#0f172a;text-align:left}
+body.guest #guestResults button:active{background:#ecfdf5}
+body.guest .guestRow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+body.guest .guestRowMain{min-width:0}
+body.guest .guestRowTitle{display:flex;align-items:center;gap:6px;min-width:0}
+body.guest .guestRowTitle strong{font-size:12px;font-weight:700;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.guest .guestRow small{display:block;margin-top:2px;font:11px ui-monospace,Menlo,monospace;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.guest .gBadge{flex:none;padding:1px 7px;border-radius:5px;font-size:10px;font-weight:900;background:#f1f5f9;color:#64748b}
+body.guest .gBadge.same{background:#d1fae5;color:#065f46}
+body.guest .gBadge.over{background:#fef3c7;color:#92400e}
+body.guest .gBadge.under{background:#dbeafe;color:#1e40af}
+body.guest .guestRowValues b{font-weight:900}
+body.guest .guestRowValues{font:900 12px ui-monospace,Menlo,monospace;color:#94a3b8;text-align:right;white-space:nowrap}
+body.guest .guestRowValues.counted{color:#047857}
+body.guest .guestRowValues span{font-size:10px;font-weight:400;color:#64748b}
+body.guest #guestMore{margin:8px 0 0;width:100%;padding:9px;border-radius:12px;background:#f1f5f9;color:#334155;font-size:13px;font-weight:700}
+body.guest #guestDone{display:block;box-sizing:border-box;width:calc(100% - 24px);margin:4px 12px 0;padding:13px;border-radius:12px;background:#047857;color:#fff;font-weight:700;font-size:16px}
+body.guest #empty{font-size:14px;color:#475569}
 #rosterDetails{margin:7px 0;font-size:14px}#rosterDetails summary{cursor:pointer;color:#425776}#roster{padding-top:5px;font-size:13px;line-height:1.4}
-body.guest #scanbox{background:#111d31;color:white;margin-bottom:10px}
-body.guest #scanbox button{padding:13px 15px;margin:0 6px 5px 0;min-height:47px;font-weight:700}
-body.guest #guestLiveQR{background:#02ad7b;color:#07231d}
-body.guest #guestSaveNext{background:#0a6e5a;color:white;width:100%;font-weight:700}
-body.guest .quick button{background:#e3ebf2;color:#13273f;padding:8px 14px}
-body.guest .guestTotals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-gap:6px}
-body.guest .guestTotals div{background:#edf2f7;border:1px solid #d6e0eb;padding:8px;border-radius:9px;overflow-wrap:anywhere}
-body.guest .guestTotals div:nth-child(2){background:#e9fbf4;border-color:#9cddc8;color:#086247}
-body.guest .guestTotals small{display:block;font-size:12px;color:#3d5069}
-body.guest #guestFilters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-gap:6px}
-body.guest #guestFilters button{margin:0;padding:7px 3px;background:#eaf0f6;color:#20334e;font-size:12px;min-height:46px}
-body.guest #guestFilters button[aria-pressed=true]{background:#172a42;color:white}
-body.guest #guestFilters strong{display:block;font-size:17px}
-body.guest #guestResults button{background:#fff;padding:9px 2px;border-radius:0;border-bottom:1px solid #e4eaf2;margin:0}
-body.guest #guestResults .guestRow{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-gap:8px;align-items:center}
-body.guest #guestResults .guestRow small{display:block;color:#435970;font-size:12px}
-body.guest #guestResults .guestRow strong{font-size:15px;font-weight:700}
-body.guest #guestResults .guestRowValues{font-size:12px;color:#344b64;text-align:right}
-body.guest .guestTotals strong{display:block;font-size:20px}
-body.guest #scanStatus{margin:7px 0 1px;color:#e9f3ff;overflow-wrap:anywhere}
-body.guest #guestQuery{box-sizing:border-box;width:100%;max-width:none;margin:5px 0 0;padding:11px;border-color:#8999ae}
-body.guest #guestCard{border:2px solid #16a67a;min-height:100px}
-body.guest #guestCard.empty{border-color:#cbd5e1}
-body.guest #guestProduct{font-size:21px;margin:2px 0 6px;overflow-wrap:anywhere}
-body.guest #guestHint,body.guest #guestCode{margin:4px 0;color:#445670}
-body.guest #guestEntry{margin-top:12px}
-body.guest #guestQty{width:125px;max-width:42%;padding:11px;font-size:20px}
-body.guest #guestSave{background:#077359;font-weight:700;min-height:48px}
-body.guest #guestResults{margin-top:8px}
-body.guest #guestResults button{display:block;box-sizing:border-box;width:100%;text-align:left;color:#17263b;overflow-wrap:anywhere}
-body.guest #guestDone{width:100%;min-height:46px;background:#123653}
 </style>
 <h1>みんなで棚卸し</h1><p id="intro" class="small">iPhoneを親機に、同じ専用Wi-Fiで共同棚卸し</p>
 
 <section id="entry"><strong>招待QRから参加</strong><p>親機に表示された担当者用の招待QRを、端末のカメラで読み取って開いてください。</p></section>
 <section id="statusbox"><strong id="role">未接続</strong><p id="status" role="status">担当者ごとの招待QRから開いてな</p><details id="rosterDetails" hidden><summary id="rosterSummary">担当者</summary><div id="roster" style="white-space:pre-line"></div></details>
 <button disabled id="done">完了にする</button><button id="exportCSV" disabled hidden>確認用CSVを共有</button></section>
-<section id="scanbox" hidden><div><button type="button" id="nativeQR" hidden>カメラでQRを読む</button><button id="guestLiveQR" type="button" hidden>📷 商品QRをスキャン</button></div><p class="small" id="scanStatus" role="status"></p></section>
+<section id="scanbox" hidden><div><button type="button" id="nativeQR" hidden>カメラでQRを読む</button><button id="guestLiveQR" type="button" hidden>📷 カメラスキャン開始</button></div><p class="small" id="scanStatus" role="status"></p></section>
 <div id="guestWork" hidden>
-<section><form id="guestSearch"><label for="guestQuery">品名・品番・バーコードで探す</label><input id="guestQuery" type="search" autocomplete="off" placeholder="商品名かバーコードを入力"></form></section>
+<section><form id="guestSearch"><label class="sr" for="guestQuery">品名・品番・バーコードで探す</label><input id="guestQuery" type="search" autocomplete="off" placeholder="商品名・品番・バーコードで検索..."></form></section>
 <section id="guestCard" class="empty">
-  <h2 id="guestProduct">商品を選んでください</h2><p id="guestCode" class="small"></p><p id="guestHint" class="small">商品QRをスキャンするか、品名で探してください。</p>
-  <div id="guestAmount" hidden><div class="guestTotals"><div><small>現状在庫（帳簿）</small><strong id="guestBook"></strong></div><div><small>実棚合計（全員）</small><strong id="guestTotal"></strong></div><div><small>差異（同期済み）</small><strong id="guestVariance"></strong></div></div><form id="guestEntry"><label for="guestQty">自分が数えた数</label><input id="guestQty" type="number" inputmode="numeric" min="0" max="999999999"><button id="guestSave">数量を記録</button><div class="quick"><button id="minusOne" type="button">−1</button><button id="plusOne" type="button">+1</button><button id="plusFive" type="button">+5</button><button id="plusTen" type="button">+10</button></div><button id="guestSaveNext" type="button" hidden>記録して次のQR</button></form></div>
+  <p id="guestCode"></p><h2 id="guestProduct">商品を選んでください</h2><p id="guestHint">カメラでスキャンするか、上の検索窓から商品を選んでください。</p>
+  <div id="guestAmount" hidden><div class="guestTotals"><div><small>現状在庫(現品数)</small><strong id="guestBook"></strong></div><div class="actual"><small>実棚合計(全員)</small><strong id="guestTotal"></strong></div><div id="guestDiffBox"><small>差異(実棚-現状)</small><strong id="guestVariance"></strong></div></div><form id="guestEntry"><label for="guestQty">実数を入力（自分のカウント）</label><div class="quick"><button id="minusOne" type="button">-1</button><button id="plusOne" type="button">+1</button><button id="plusFive" type="button">+5</button><button id="plusTen" type="button">+10</button></div><input id="guestQty" type="number" inputmode="numeric" pattern="[0-9]*" min="0" max="999999999" placeholder="0"><button id="guestSave">この数で記録</button><button id="guestSaveNext" type="button" hidden>記録して次をスキャン</button></form></div>
 </section>
 <section id="guestList">
 <div id="guestFilters"><button id="g-all" type="button" aria-pressed="true">全品目<strong id="guestItemCount"></strong></button><button id="g-match" type="button" aria-pressed="false">一致OK<strong id="guestMatchCount"></strong></button><button id="g-diff" type="button" aria-pressed="false">差異あり<strong id="guestDiffCount"></strong></button><button id="g-open" type="button" aria-pressed="false">未カウント<strong id="guestOpenCount"></strong></button></div>
+<div id="guestTabs"><button id="gt-all" type="button" aria-pressed="true">すべて</button><button id="gt-open" type="button" aria-pressed="false">未カウント</button><button id="gt-diff" type="button" aria-pressed="false">差異あり</button><button id="gt-match" type="button" aria-pressed="false">一致済み</button></div>
 <div id="guestResults"></div><button id="guestMore" type="button" hidden>さらに表示</button></section>
-<button id="guestDone" type="button">自分の作業を完了</button>
+<button id="guestDone" type="button">自分の棚卸しを完了</button>
 </div>
 <section id="empty" hidden>親機で棚卸明細CSVを開いてください。</section>
 <section id="scopeBox" hidden><strong>部署区分の確認</strong><p id="scopePermission" class="small"></p><p class="small">自部署は実際に数えます。別部署は今回の帳簿値を使い、入力済みの品目は触りません。</p><p id="scopeStatus" role="status" style="font-weight:700"></p><p id="scopeBreakdown" class="small"></p><button id="ownScope" type="button" aria-pressed="false">自部署だけ</button><button id="otherScope" type="button" aria-pressed="false">別部署だけ</button><button id="onlyUnclassified" type="button" aria-pressed="false">未分類だけ表示</button><button id="bulkOther" type="button">未分類をまとめて別部署にする</button><button id="startCount" type="button">区分を確定して数え始める</button></section>
@@ -73,6 +116,7 @@ let products = [], dirty = [], state, queue = [], busy = false, blocked = false,
 const role = (i) => "担当" + String.fromCharCode(65 + i);
 const activeProducts = () => products.some((p) => p.code !== "");
 const native = !!((_b = (_a = window.webkit) == null ? void 0 : _a.messageHandlers) == null ? void 0 : _b.tanaHostQR);
+if (!native && typeof document !== "undefined" && document.body && document.body.classList) document.body.classList.add("guest");
 const cameraURL = "https://shelf-live-qr-7f3a.chummycupcake256.chatgpt.site/";
 const cameraOrigin = "https://shelf-live-qr-7f3a.chummycupcake256.chatgpt.site";
 const hasGuestCamera = () => !native;
@@ -206,19 +250,20 @@ function renderGuest() {
   (_b2 = $("guestCard").classList) == null ? void 0 : _b2.toggle("empty", !active);
   $("guestProduct").textContent = active ? item.label || item.code : "商品を選んでください";
   $("guestCode").textContent = active ? item.code : "";
-  $("guestHint").textContent = active ? justSaved || (((_c2 = me == null ? void 0 : me.qty) == null ? void 0 : _c2[guestIndex]) == null ? "数を入れて「数量を記録」を押してください。" : "記録した数を表示中。再記録すると自分の数だけ上書きします。") : hasGuestCamera() ? "商品QRをスキャンするか、品名で探してください。" : "品名で探してください。";
+  $("guestHint").textContent = active ? justSaved || (((_c2 = me == null ? void 0 : me.qty) == null ? void 0 : _c2[guestIndex]) == null ? "数を入れて「この数で記録」を押してください。" : "記録した数を表示中。再記録すると自分の数だけ上書きします。") : hasGuestCamera() ? "カメラでスキャンするか、上の検索窓から商品を選んでください。" : "上の検索窓から商品を選んでください。";
   $("guestAmount").hidden = !active;
   if (active) $("guestQty").value = (_f = (_e = dirty[guestIndex]) != null ? _e : (_d2 = me == null ? void 0 : me.qty) == null ? void 0 : _d2[guestIndex]) != null ? _f : "";
   const count = active ? (_g = state == null ? void 0 : state.totals) == null ? void 0 : _g[guestIndex] : null;
   const book = active ? (_h = state == null ? void 0 : state.book) == null ? void 0 : _h[guestIndex] : null, diff = active ? (_i = state == null ? void 0 : state.variance) == null ? void 0 : _i[guestIndex] : null;
   $("guestBook").textContent = amountText(book, item);
   $("guestTotal").textContent = count == null ? "未カウント" : amountText(count, item);
-  $("guestVariance").textContent = amountText(diff, item);
+  $("guestVariance").textContent = (diff != null && Number(diff) > 0 ? "+" : "") + amountText(diff, item);
+  $("guestDiffBox").className = diff == null ? "" : Number(diff) === 0 ? "same" : Number(diff) > 0 ? "over" : "under";
   $("guestSave").disabled = !me || blocked;
   $("guestSaveNext").hidden = !hasGuestCamera();
   $("guestSaveNext").disabled = !me || blocked;
   $("guestDone").disabled = !me || blocked;
-  $("guestDone").textContent = (me == null ? void 0 : me.done) ? "作業完了を取り消す" : "自分の作業を完了";
+  $("guestDone").textContent = (me == null ? void 0 : me.done) ? "作業に戻る（完了を取り消す）" : "自分の棚卸しを完了";
   if (!native) renderGuestList();
 }
 function amountText(value, item) {
@@ -242,21 +287,34 @@ function renderGuestList() {
   for (const [k, id] of guestFilters) {
     $(id).textContent = String(eligible.filter(marks[k]).length);
     (_b2 = (_a2 = $("g-" + k)).setAttribute) == null ? void 0 : _b2.call(_a2, "aria-pressed", String(guestFilter === k));
+    const tab = $("gt-" + k);
+    if (tab.setAttribute) tab.setAttribute("aria-pressed", String(guestFilter === k));
   }
   const q = norm($("guestQuery").value);
   const found = eligible.filter((x) => marks[guestFilter](x) && (!q || norm(x.p.code + " " + x.p.label).includes(q)));
   const shown = found.slice(0, guestLimit);
   $("guestMore").hidden = found.length <= shown.length;
-  $("guestResults").innerHTML = shown.length ? shown.map(({ i }) => '<button type="button" id="guestPick' + i + '"><span class="guestRow"><span><strong id="guestName' + i + '"></strong><small id="guestCodeList' + i + '"></small></span><span class="guestRowValues" id="guestValues' + i + '"></span></span></button>').join("") : "該当する品目がありません。";
+  $("guestResults").innerHTML = shown.length ? shown.map(({ i }) => '<button type="button" id="guestPick' + i + '"><span class="guestRow"><span class="guestRowMain"><span class="guestRowTitle"><span class="gBadge" id="guestBadge' + i + '"></span><strong id="guestName' + i + '"></strong></span><small id="guestCodeList' + i + '"></small></span><span class="guestRowValues" id="guestValues' + i + '"><b id="guestCount' + i + '"></b> <span id="guestBookList' + i + '"></span></span></span></button>').join("") : "該当する品目がありません。";
   for (const { p, i } of shown) {
     $("guestName" + i).textContent = p.label || p.code;
     $("guestCodeList" + i).textContent = p.code;
-    $("guestValues" + i).textContent = "数：" + amountText((_c2 = state == null ? void 0 : state.totals) == null ? void 0 : _c2[i], p) + " ／ 現：" + amountText((_d2 = state == null ? void 0 : state.book) == null ? void 0 : _d2[i], p);
+    const total = (_c2 = state == null ? void 0 : state.totals) == null ? void 0 : _c2[i], book = (_d2 = state == null ? void 0 : state.book) == null ? void 0 : _d2[i], gap = variance(i);
+    const badge = $("guestBadge" + i), values = $("guestValues" + i);
+    badge.textContent = total == null ? "未" : gap == null ? "済" : Number(gap) === 0 ? "一致" : (Number(gap) > 0 ? "+" : "") + String(gap);
+    badge.className = "gBadge" + (total == null || gap == null ? "" : Number(gap) === 0 ? " same" : Number(gap) > 0 ? " over" : " under");
+    values.className = "guestRowValues" + (total == null ? "" : " counted");
+    $("guestCount" + i).textContent = "数:" + (total == null ? "—" : String(total));
+    $("guestBookList" + i).textContent = "/ 現:" + (book == null ? "—" : String(book) + (p.unit || ""));
     $("guestPick" + i).onclick = () => guestPick(i);
   }
 }
 for (const [k] of guestFilters) $("g-" + k).onclick = () => {
   guestFilter = guestFilter === k ? "all" : k;
+  guestLimit = 24;
+  renderGuestList();
+};
+for (const [k] of guestFilters) $("gt-" + k).onclick = () => {
+  guestFilter = k;
   guestLimit = 24;
   renderGuestList();
 };
@@ -378,7 +436,7 @@ function render() {
   $("done").hidden = !native || !usable;
   $("rosterDetails").hidden = !native || !state;
   $("rosterSummary").textContent = state ? "担当者 " + state.people.length + "人" + (usable ? " ／ 未棚卸 " + state.left + "件" : "") : "担当者";
-  $("roster").textContent = state ? state.people.map((p, j) => role(j) + "：" + (p.done ? "完了" : state.joined[j] ? "作業中" : "招待中")).join("\n") + (usable ? "\n未棚卸：" + state.left + "件" : "") : "";
+  $("roster").textContent = state ? state.people.map((p, j) => role(j) + "：" + (state.removed && state.removed[j] ? "外した（数は残す）" : p.done ? "完了" : state.joined[j] ? "作業中" : "招待中")).join("\n") + (usable ? "\n未棚卸：" + state.left + "件" : "") : "";
   $("done").textContent = (me == null ? void 0 : me.done) ? "完了を取り消す" : "自分の作業を完了";
   if (changed || lastStamp !== (state == null ? void 0 : state.stamp) || lastViewQueue !== queue.length || lastBlocked !== blocked) {
     const editing = String((_f = (_e = document.activeElement) == null ? void 0 : _e.id) != null ? _f : "").match(/^qty(\d+)$/);

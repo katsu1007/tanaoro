@@ -60,6 +60,18 @@ final class LocalHost {
             DispatchQueue.main.async {completion(result)}
         }
     }
+    func members(_ completion:@escaping([HostStore.Member])->Void) {
+        queue.async {
+            let list=self.store.members
+            DispatchQueue.main.async {completion(list)}
+        }
+    }
+    func removeParticipant(_ index:Int,keepCounts:Bool,_ completion:@escaping(Result<[String],Error>)->Void) {
+        queue.async {
+            let result=Result {try self.store.removeParticipant(index,keepCounts:keepCounts)}
+            DispatchQueue.main.async {completion(result)}
+        }
+    }
     func configure(_ index:Int?,_ scope:Int?,_ completion:@escaping(String?)->Void) {
         queue.async {
             do {
@@ -212,6 +224,7 @@ final class HostView:UIViewController,WKNavigationDelegate,WKScriptMessageHandle
     private let sharingDisclosure = UIButton(type:.system)
     private let add = UIButton(type:.system)
     private let invites = UIButton(type:.system)
+    private let removeButton = UIButton(type:.system)
     private var codes: [String] = []
     private var sharingIP:String?
     private var inventoryReady=false
@@ -232,12 +245,15 @@ final class HostView:UIViewController,WKNavigationDelegate,WKScriptMessageHandle
         add.configuration=config;add.addTarget(self,action:#selector(addPeer),for:.touchUpInside)
         invites.setTitle("発行済みの招待",for:.normal)
         invites.addTarget(self,action:#selector(resend),for:.touchUpInside)
+        removeButton.setTitle("参加者を外す",for:.normal)
+        removeButton.setTitleColor(.systemRed,for:.normal)
+        removeButton.addTarget(self,action:#selector(pickRemoval),for:.touchUpInside)
         let importButton=UIButton(type:.system)
         importButton.setTitle("棚卸明細CSVを開く",for:.normal)
         importButton.addTarget(self,action:#selector(pickCSV),for:.touchUpInside)
         shareToggle.addTarget(self,action:#selector(toggleLAN),for:.touchUpInside)
         let commands=UIStackView(arrangedSubviews:[importButton,shareToggle]);commands.axis = .horizontal;commands.spacing=12;commands.alignment = .center
-        let actions=UIStackView(arrangedSubviews:[commands,add,invites]);actions.axis = .vertical;actions.alignment = .center;actions.spacing=4
+        let actions=UIStackView(arrangedSubviews:[commands,add,invites,removeButton]);actions.axis = .vertical;actions.alignment = .center;actions.spacing=4
         sharingDetails.axis = .vertical;sharingDetails.spacing=5
         let detailRows:[UIView] = [info,actions,status]
         detailRows.forEach { sharingDetails.addArrangedSubview($0) }
@@ -292,6 +308,8 @@ final class HostView:UIViewController,WKNavigationDelegate,WKScriptMessageHandle
         invites.isHidden = codes.count < 2
         add.isEnabled = enabled && codes.count < Session.limit
         invites.isEnabled = enabled
+        removeButton.isHidden = codes.count < 2
+        removeButton.isEnabled = ready
         add.configuration?.title = codes.count >= Session.limit ? "参加者の上限です" : "＋ 参加者を追加"
     }
     @objc private func toggleSharingDetails() { sharingDetails.isHidden.toggle();updateButtons() }
@@ -346,8 +364,13 @@ final class HostView:UIViewController,WKNavigationDelegate,WKScriptMessageHandle
         }
     }
     @objc private func resend() {
-        let picker=UIAlertController(title:"発行済みの招待",message:"送り直す担当を選んでな",preferredStyle:.actionSheet)
-        for i in codes.indices.dropFirst() {
+        guard let host else {return}
+        host.members { [weak self] list in self?.showInvites(list) }
+    }
+    private func showInvites(_ list:[HostStore.Member]) {
+        let removed=Set(list.filter{$0.removed}.map{$0.index})
+        let picker=UIAlertController(title:"発行済みの招待",message:"送り直す担当を選んでください",preferredStyle:.actionSheet)
+        for i in codes.indices.dropFirst() where !removed.contains(i) {
             picker.addAction(UIAlertAction(title:name(i),style:.default) { [weak self] _ in
                 DispatchQueue.main.asyncAfter(deadline:.now()+0.35) { self?.shareInvite(i) }
             })
@@ -364,6 +387,51 @@ final class HostView:UIViewController,WKNavigationDelegate,WKScriptMessageHandle
         picker.addAction(UIAlertAction(title:"閉じる",style:.cancel))
         picker.popoverPresentationController?.sourceView=invites
         present(picker,animated:true)
+    }
+    private func memberState(_ m:HostStore.Member) -> String {
+        m.done ? "完了" : m.joined ? "作業中" : "招待中"
+    }
+    @objc private func pickRemoval() {
+        guard let host else {return}
+        host.members { [weak self] list in
+            guard let self else {return}
+            let targets=list.filter{$0.index>0 && !$0.removed}
+            guard !targets.isEmpty else {self.alert("外せる参加者はいません");return}
+            let picker=UIAlertController(title:"参加者を外す",message:"外す担当を選んでください",preferredStyle:.actionSheet)
+            for m in targets {
+                picker.addAction(UIAlertAction(title:"\(self.name(m.index))（\(self.memberState(m))）",style:.default) { [weak self] _ in
+                    DispatchQueue.main.asyncAfter(deadline:.now()+0.35) { self?.confirmRemoval(m) }
+                })
+            }
+            picker.addAction(UIAlertAction(title:"閉じる",style:.cancel))
+            picker.popoverPresentationController?.sourceView=self.removeButton
+            self.present(picker,animated:true)
+        }
+    }
+    private func confirmRemoval(_ m:HostStore.Member) {
+        let who=name(m.index)
+        let note=m.counted ? "\(who)の端末はこの棚卸しに入れなくなります。数えた数を残すか消すかを選んでください。" : "\(who)の端末はこの棚卸しに入れなくなります。まだ数は記録されていません。"
+        let dialog=UIAlertController(title:"\(who)を外しますか？",message:note,preferredStyle:.alert)
+        if m.counted {
+            dialog.addAction(UIAlertAction(title:"数は残して外す",style:.default) { [weak self] _ in self?.removeMember(m.index,keepCounts:true) })
+            dialog.addAction(UIAlertAction(title:"数も消して外す",style:.destructive) { [weak self] _ in self?.removeMember(m.index,keepCounts:false) })
+        } else {
+            dialog.addAction(UIAlertAction(title:"外す",style:.destructive) { [weak self] _ in self?.removeMember(m.index,keepCounts:false) })
+        }
+        dialog.addAction(UIAlertAction(title:"キャンセル",style:.cancel))
+        present(dialog,animated:true)
+    }
+    private func removeMember(_ index:Int,keepCounts:Bool) {
+        host?.removeParticipant(index,keepCounts:keepCounts) { [weak self] result in
+            guard let self else{return}
+            switch result {
+            case .success(let codes):
+                self.codes=codes;self.updateButtons()
+                self.status.text = keepCounts ? "\(self.name(index))を外しました（数は残しています）" : "参加者を外しました。後ろの担当の記号は詰まります"
+                self.web.evaluateJavaScript("window.tanaRefresh&&window.tanaRefresh()",completionHandler:nil)
+            case .failure(let error):self.alert(error.localizedDescription)
+            }
+        }
     }
     private func shareInvite(_ i:Int) {
         guard let ip=sharingIP,ip==wifiIPv4(),codes.indices.contains(i),i>0 else { status.text="先にWi-Fiにつないでな";return }

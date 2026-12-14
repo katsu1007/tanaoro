@@ -23,7 +23,9 @@ struct Session: Codable {
     var stock: [StockRow]? = nil
     var locked: Bool? = nil
     var remembered: [String:Int]? = nil
+    var removed: [Bool]? = nil
     var stamp: String? = nil
+    func isRemoved(_ i:Int) -> Bool { removed.map{ $0.indices.contains(i) && $0[i] } ?? false }
     func newCode() -> String {
         UUID().uuidString.replacingOccurrences(of:"-",with:"").lowercased()
     }
@@ -39,6 +41,7 @@ struct Snapshot: Codable {
     let who: Int
     let people: [Record]
     let joined: [Bool]
+    var removed: [Bool]? = nil
     let products: [Product]
     let totals: [Int?]
     let book: [String?]?
@@ -98,6 +101,7 @@ final class HostStore {
             guard (1...Session.limit).contains(n), session.people.count == n, session.joined.count == n,
                   Set(session.codes).count == n, session.people.allSatisfy({$0.isValid(count:session.products.count)}),
                       (session.stock == nil || session.stock?.count == session.products.count),
+                  (session.removed == nil || (session.removed?.count == n && session.removed?.first == false)),
                   session.codes.allSatisfy({$0.count == 32 && $0.utf8.allSatisfy{(48...57).contains($0)||(97...102).contains($0)}}) else { throw BadRequest.invalid }
         } else {
             session = Session.fresh(products: products)
@@ -114,7 +118,32 @@ final class HostStore {
         var next=session
         let unused=next.codes.indices.dropFirst().filter{!next.joined[$0] && next.people[$0].rev==0}
         guard !unused.isEmpty else {throw StockError.bad("未参加の招待はありません")}
-        for i in unused.reversed() {next.codes.remove(at:i);next.people.remove(at:i);next.joined.remove(at:i)}
+        for i in unused.reversed() {next.codes.remove(at:i);next.people.remove(at:i);next.joined.remove(at:i);next.removed?.remove(at:i)}
+        try save(next)
+        return session.codes
+    }
+    struct Member { let index:Int; let joined:Bool; let done:Bool; let counted:Bool; let removed:Bool }
+    var members: [Member] {
+        session.codes.indices.map { i in
+            Member(index:i,joined:session.joined[i],done:session.people[i].done,counted:session.people[i].qty.contains{$0 != nil},removed:session.isRemoved(i))
+        }
+    }
+    /// 親機（0番）以外の担当を外す。keepCounts=trueで数えた数が残っていれば、
+    /// 記録はそのまま残して招待コードだけ無効にする（CSVの担当列はずれない）。
+    /// それ以外は担当ごと消す（後ろの担当の記号は1つずつ詰まる）。
+    func removeParticipant(_ index:Int, keepCounts:Bool) throws -> [String] {
+        guard index > 0, session.codes.indices.contains(index), !session.isRemoved(index) else { throw StockError.bad("その担当は外せません") }
+        var next=session
+        if keepCounts && next.people[index].qty.contains(where:{$0 != nil}) {
+            var flags=next.removed ?? Array(repeating:false,count:next.codes.count)
+            flags[index]=true
+            next.removed=flags
+            var code=next.newCode()
+            while next.codes.contains(code) { code=next.newCode() }
+            next.codes[index]=code
+        } else {
+            next.codes.remove(at:index);next.people.remove(at:index);next.joined.remove(at:index);next.removed?.remove(at:index)
+        }
         try save(next)
         return session.codes
     }
@@ -124,6 +153,7 @@ final class HostStore {
         next.codes.append(next.newCode())
         next.people.append(Record(qty:Array(repeating:nil,count:next.products.count)))
         next.joined.append(false)
+        next.removed?.append(false)
         try save(next)
         return session.codes
     }
@@ -181,7 +211,7 @@ final class HostStore {
         let q=session.people.compactMap{$0.qty[i]};return q.isEmpty ? nil:q.reduce(0,+)
     }}
     private var complete: Bool {
-        isLocked && !countable.isEmpty && session.people.allSatisfy{$0.done} && countable.allSatisfy{i in session.people.contains{$0.qty[i] != nil}}
+        isLocked && !countable.isEmpty && session.people.indices.allSatisfy{session.people[$0].done || session.isRemoved($0)} && countable.allSatisfy{i in session.people.contains{$0.qty[i] != nil}}
     }
     func reviewCSV() -> String? {
         guard complete else{return nil}
@@ -259,7 +289,7 @@ final class HostStore {
             guard who==0 || row.scope==1 else {return nil}
             return sums[i].map{NSDecimalNumber(decimal:Decimal($0)-row.book).stringValue}
         }
-        let data=try? JSONEncoder().encode(Snapshot(who:who,people:people,joined:session.joined,products:products,totals:sums,book:books,variance:differences,locked:isLocked,scopeEditable:who==0 && scopeEditable,left:left,exportable:who==0 && complete,stamp:stamp))
+        let data=try? JSONEncoder().encode(Snapshot(who:who,people:people,joined:session.joined,removed:session.removed,products:products,totals:sums,book:books,variance:differences,locked:isLocked,scopeEditable:who==0 && scopeEditable,left:left,exportable:who==0 && complete,stamp:stamp))
         return data.map {HTTPReply(status:status,data:$0)} ?? HTTPReply(status:500)
     }
 }
